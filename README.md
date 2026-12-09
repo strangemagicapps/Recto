@@ -2,22 +2,21 @@
 
 [![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fstrangemagicapps%2FRecto%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/strangemagicapps/Recto) [![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fstrangemagicapps%2FRecto%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/strangemagicapps/Recto)
 
-A Swift package providing the shared script-following engine used by
+A Swift package that provides the shared script-following engine for
 **Quarto** (macOS surtitle engine) and **Lilt** (iOS autocue app).
 Recto contains the script model, the matcher, and the on-device speech
 recognition service. It contains no UI, no persistence, and no
 platform-specific capture pipeline.
 
-*Recto* is the right-hand page of an open book — the side a reader's eye
-falls on first. The name is part of the Strange Magic bibliographic family
-that is currently under development.
+*Recto* is the right-hand page of an open book, the side a reader's eye
+falls on first.
 
 ## Documentation
 
-The full API reference — including the matcher algorithm and design
-rationale — is published as DocC documentation at
+The full API reference, including the matcher algorithm and design
+rationale, is published as DocC documentation at
 **[strangemagicapps.github.io/Recto](https://strangemagicapps.github.io/Recto/documentation/recto)**.
-It is rebuilt and deployed automatically on each release.
+It is rebuilt and deployed on each release.
 
 ## Requirements
 
@@ -26,9 +25,9 @@ It is rebuilt and deployed automatically on each release.
 - Swift 6 language mode (strict concurrency, main-actor-by-default isolation)
 - System frameworks only: `Foundation`, `Speech`, `AVFoundation`
 
-Recto uses the new `SpeechAnalyzer` + `SpeechTranscriber` APIs introduced
-in iOS 26, macOS 26 and associated OSs. It does **not** use the older
-`SFSpeechRecognizer` recognition API.
+Recto uses the `SpeechAnalyzer` and `SpeechTranscriber` APIs introduced
+in iOS 26, macOS 26, and the related OS releases. It does **not** use
+the older `SFSpeechRecognizer` API.
 
 ## Installation
 
@@ -43,20 +42,21 @@ targets: [
 ]
 ```
 
-During active co-development, consuming apps may reference the package
-by local path; switch to a tagged version once the API stabilises.
+During co-development, an app can reference the package by local path.
+Switch to a tagged version when the API is stable.
 
 ## Public API
 
-Five public types — deliberately small.
+Recto has six public types.
 
 | Type | Role |
 | --- | --- |
-| `ParsedScript` | `Sendable` value type holding tokenised script data. |
-| `ScriptParser` | Stateless parser that produces a `ParsedScript`. |
-| `ScriptTracker` | `@MainActor @Observable` matcher; advances a cursor through the script as transcripts arrive. |
-| `SpeechService` | Actor wrapping `SpeechAnalyzer` + `SpeechTranscriber`; consumes `CMSampleBuffer`s, emits transcripts and errors via `AsyncStream`. |
-| `AudioBufferConverter` | Helper for converting `AVAudioPCMBuffer` to `CMSampleBuffer`. |
+| `ParsedScript` | A `Sendable` value type that holds the parsed script. |
+| `ScriptParser` | A stateless parser that produces a `ParsedScript`. |
+| `ScriptSegment` | One line of a script, marked as spoken or display-only. |
+| `ScriptTracker` | A `@MainActor @Observable` matcher. It moves a cursor through the script as transcripts arrive. |
+| `SpeechService` | An actor that wraps `SpeechAnalyzer` and `SpeechTranscriber`. It consumes `CMSampleBuffer`s and sends transcripts and errors on `AsyncStream`s. |
+| `AudioBufferConverter` | A helper that converts `AVAudioPCMBuffer` to `CMSampleBuffer`. |
 
 See the [published DocC documentation](https://strangemagicapps.github.io/Recto/documentation/recto)
 for the full API reference, matcher algorithm, and design rationale.
@@ -89,7 +89,7 @@ Task {
 
 Task {
     for await error in speechService.errors {
-        // Log or surface to UI; errors do not terminate the service.
+        // Log the error or show it in the UI. Errors do not stop the service.
     }
 }
 
@@ -128,40 +128,41 @@ let tracker = ScriptTracker(
     script: ScriptParser.parse(script.rawText, title: script.title),
     offset: -1,
     lookAheadWindow: 8,
-    allowSingleWordFallback: false   // Stricter matching for surtitles.
+    allowSingleWordFallback: false   // Strict matching for surtitles.
 )
 ```
 
 ## Concurrency
 
 - `ParsedScript` is `Sendable`.
-- `ScriptTracker` is `@MainActor`-isolated and deliberately **not**
-  `Sendable`. Consumers calling from non-main contexts must hop to the
-  main actor explicitly (see the `MainActor.run` block above).
+- `ScriptTracker` is isolated to the main actor and is **not**
+  `Sendable`. Code that runs off the main actor must call it through
+  `MainActor.run`, as in the example above.
 - `SpeechService` is an `actor`. Its `transcripts` and `errors` streams
-  are `nonisolated` and may be observed independently.
+  are `nonisolated`. You can observe them independently.
 
 ## Style
 
-- British English in comments and DocC.
+- Use British English in comments and DocC.
 - Public symbols use US-English spelling where it matches Apple
-  convention (e.g. `Color`, `synchronize`).
+  convention, for example `Color` or `synchronize`.
 
 ## Releases
 
 Releases are managed by [release-please](https://github.com/googleapis/release-please).
-Merges to `main` open or update a release PR that maintains
-`CHANGELOG.md`, bumps the manifest `.release-please-manifest.json`, and — when
-merged — creates the matching git tag and GitHub Release. PR titles (the
-squash-merge commit subject) should follow
-[Conventional Commits](https://www.conventionalcommits.org/), e.g.:
+Each merge to `main` opens or updates a release PR. That PR maintains
+`CHANGELOG.md` and bumps the version in `.release-please-manifest.json`.
+When the release PR is merged, release-please creates the git tag and the
+GitHub Release. PR titles become the squash-merge commit subject, so they
+must follow [Conventional Commits](https://www.conventionalcommits.org/).
+Examples:
 
-- `feat: add streaming transcript filter` → minor bump
-- `fix: handle empty script in tracker` → patch bump
-- `feat!: rename SpeechService.consume` → major bump (after 1.0.0; before
-  1.0.0 this is treated as a minor bump per the config)
-- `docs:`, `chore:`, `refactor:`, `test:`, `build:`, `ci:` → no version
-  bump
+- `feat: add streaming transcript filter` gives a minor bump.
+- `fix: handle empty script in tracker` gives a patch bump.
+- `feat!: rename SpeechService.consume` gives a major bump after 1.0.0.
+  Before 1.0.0, the config treats it as a minor bump.
+- `docs:`, `chore:`, `refactor:`, `test:`, `build:`, and `ci:` give no
+  version bump.
 
 ## Licence
 

@@ -1,47 +1,46 @@
 import Foundation
 
-/// A stateless parser that turns raw script text into a ``ParsedScript``.
+/// A stateless parser that converts script text into a ``ParsedScript``.
 ///
-/// The parser tokenises on Unicode whitespace, preserving line breaks
-/// through ``ParsedScript/DisplayWord/trailingNewline``. For each token
-/// it produces:
+/// The parser splits text on Unicode whitespace and records line breaks
+/// in ``ParsedScript/DisplayWord/trailingNewlines``. For each word it
+/// produces two forms:
 ///
-/// - a *display* form, with the original punctuation and case intact, and
-/// - a *normalised* form — lowercased, with leading and trailing
-///   punctuation stripped. Internal punctuation is preserved, so
-///   `"don't"` normalises to `"don't"` and `"rock'n'roll"` to
-///   `"rock'n'roll"`. Both straight (`'`) and curly (`\u{2019}`)
-///   apostrophes are treated identically.
+/// - A display form, with the original punctuation and case.
+/// - A normalised form, lowercased, with leading and trailing
+///   punctuation removed. Internal punctuation is kept, so `"don't"`
+///   stays `"don't"` and `"rock'n'roll"` stays `"rock'n'roll"`. Straight
+///   (`'`) and curly (`\u{2019}`) apostrophes are treated the same.
 ///
-/// `ScriptParser` keeps no state and may be called from any isolation
+/// `ScriptParser` has no state. You can call it from any isolation
 /// context.
 ///
-/// > Note: Plain-text `parse(_:title:)` produces no *display-only* tokens:
-/// > every token is both displayed and matched, so the display and match
-/// > arrays stay 1:1 and each ``ParsedScript/DisplayWord`` has a non-nil
-/// > ``ParsedScript/DisplayWord/matchIndex``. To mark tokens that are shown
-/// > but never matched (for example a sound cue that is surtitled but never
-/// > spoken aloud), use ``parse(segments:title:)`` with segments flagged
-/// > ``ScriptSegment/isMatchable`` `false`.
+/// > Note: ``parse(_:title:)`` treats every word as spoken. The display
+/// > and match arrays have the same length, and every
+/// > ``ParsedScript/DisplayWord`` has a non-`nil`
+/// > ``ParsedScript/DisplayWord/matchIndex``. To mark words that are
+/// > shown but not spoken, such as a surtitled sound cue, use
+/// > ``parse(segments:title:)`` with ``ScriptSegment/isMatchable`` set
+/// > to `false`.
 public enum ScriptParser {
-    /// Parses `rawText` into a ``ParsedScript``.
+    /// Parses plain text into a ``ParsedScript``. Every word is treated
+    /// as spoken.
     ///
     /// - Parameters:
-    ///   - rawText: The script's source text. May contain any Unicode
-    ///     content; line breaks are preserved as
-    ///     ``ParsedScript/DisplayWord/trailingNewline``.
-    ///   - title: A human-readable title for the script. Defaults to
-    ///     the empty string.
-    /// - Returns: A parsed value containing parallel display and
-    ///   normalised token arrays.
+    ///   - rawText: The script text. Any Unicode content is accepted.
+    ///     Line breaks are recorded in
+    ///     ``ParsedScript/DisplayWord/trailingNewlines``.
+    ///   - title: The script's title. Defaults to the empty string.
+    /// - Returns: A script whose display and normalised arrays have the
+    ///   same length.
     public static nonisolated func parse(
         _ rawText: String,
         title: String = ""
     ) -> ParsedScript {
         var displayWords: [ParsedScript.DisplayWord] = []
         var normalisedWords: [String] = []
-        // Plain text is all matchable: every token is both shown and matched,
-        // so the display and match arrays stay 1:1.
+        // Every word in plain text is spoken, so the display and match
+        // arrays have the same length.
         appendTokens(of: rawText,
                      matchable: true,
                      into: &displayWords,
@@ -53,23 +52,38 @@ public enum ScriptParser {
         )
     }
 
-    /// Parses an ordered list of ``ScriptSegment`` into a ``ParsedScript``,
-    /// one segment per display line.
+    /// Parses a list of ``ScriptSegment`` values into a ``ParsedScript``.
+    /// Each segment becomes one display line.
     ///
-    /// Tokens from a segment with ``ScriptSegment/isMatchable`` `false` become
-    /// *display-only* words: they appear in ``ParsedScript/displayWords`` with a
-    /// `nil` ``ParsedScript/DisplayWord/matchIndex`` and contribute nothing to
-    /// ``ParsedScript/normalisedWords``, so the matcher shows them but never
-    /// expects to hear them (a sound cue, say). Matchable segments behave just
-    /// like ``parse(_:title:)``.
+    /// Words from a segment with ``ScriptSegment/isMatchable`` set to
+    /// `false` are display-only. They appear in
+    /// ``ParsedScript/displayWords`` with a `nil`
+    /// ``ParsedScript/DisplayWord/matchIndex`` and are not added to
+    /// ``ParsedScript/normalisedWords``. The matcher shows them but never
+    /// waits to hear them. Matchable segments behave in the same way as
+    /// ``parse(_:title:)``.
     ///
-    /// Segments are separated by a single line break in the display stream;
-    /// empty segments (no tokens) are skipped without inserting a break.
+    /// A single line break separates each segment from the next. Segments
+    /// with no words are skipped and add no line break.
+    ///
+    /// ```swift
+    /// let script = ScriptParser.parse(segments: [
+    ///     ScriptSegment(text: "HAMLET", isMatchable: false),
+    ///     ScriptSegment(text: "To be, or not to be:"),
+    /// ])
+    ///
+    /// script.displayWords.count    // 7: the speaker name is shown
+    /// script.normalisedWords.count // 6: the speaker name is not matched
+    /// ```
+    ///
+    /// See ``ScriptSegment`` for how display-only words affect indexing
+    /// and tracking.
     ///
     /// - Parameters:
     ///   - segments: The script's segments, in document order.
-    ///   - title: A human-readable title. Defaults to the empty string.
-    /// - Returns: A parsed value whose match stream omits display-only tokens.
+    ///   - title: The script's title. Defaults to the empty string.
+    /// - Returns: A script whose normalised array omits display-only
+    ///   words.
     public static nonisolated func parse(
         segments: [ScriptSegment],
         title: String = ""
@@ -84,10 +98,10 @@ public enum ScriptParser {
                          into: &displayWords,
                          normalisedWords: &normalisedWords)
 
-            // End the previous segment's line where this one begins, but only
-            // once this segment actually contributed words — so empty segments
-            // don't inject blank lines and the final word keeps no trailing
-            // break (matching `parse(_:title:)`).
+            // Put a line break after the previous segment's last word, but
+            // only if this segment added words. Empty segments then add no
+            // blank lines, and the final word has no trailing break, as in
+            // `parse(_:title:)`.
             if displayWords.count > countBefore, countBefore > 0 {
                 let boundary = countBefore - 1
                 let previous = displayWords[boundary]
@@ -110,10 +124,11 @@ public enum ScriptParser {
         )
     }
 
-    /// Tokenises `text` on Unicode whitespace and appends the tokens to the
-    /// running display/normalised arrays. When `matchable` is `false` the tokens
-    /// are display-only: they get a `nil` `matchIndex` and add nothing to
-    /// `normalisedWords`.
+    /// Splits `text` on Unicode whitespace and appends each word to
+    /// `displayWords`. When `matchable` is `true`, also appends the
+    /// normalised form to `normalisedWords`. When `matchable` is `false`,
+    /// each word gets a `nil` `matchIndex` and `normalisedWords` is
+    /// unchanged.
     private static nonisolated func appendTokens(
         of text: String,
         matchable: Bool,
