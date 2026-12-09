@@ -1,10 +1,16 @@
 name: CodeQL
 
 on:
+  # Skip release-please commits and PRs: they change only these files, which
+  # CodeQL doesn't analyse. A run still happens if any other file changes.
   push:
     branches: [main]
+    paths-ignore: &release-files
+      - CHANGELOG.md
+      - .release-please-manifest.json
   pull_request:
     branches: [main]
+    paths-ignore: *release-files
   schedule:
     - cron: "17 8 * * 6"
   workflow_dispatch:
