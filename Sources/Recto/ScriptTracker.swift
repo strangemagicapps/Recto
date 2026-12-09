@@ -1,29 +1,29 @@
 import Foundation
 import Observation
 
-/// An observable cursor that advances through a ``ParsedScript`` as
-/// recognised speech transcripts arrive.
+/// An observable cursor that moves through a ``ParsedScript`` as speech
+/// transcripts arrive.
 ///
-/// `ScriptTracker` is the matching engine consumed by Quarto and Lilt.
-/// On each ``consume(transcript:)`` call it inspects the tail of the
-/// transcript, normalises it the same way ``ScriptParser`` does, and
-/// searches a sliding look-ahead window of the script for the most
-/// recent few words. When a match is found the cursor advances; when no
-/// match is found the cursor stays put. Matcher-driven movement is
-/// strictly forward-only — backwards drift in the transcript never
-/// pulls the cursor backwards.
+/// `ScriptTracker` is the matching engine used by Quarto and Lilt. On
+/// each ``consume(transcript:)`` call, it takes the tail of the
+/// transcript and normalises it in the same way as ``ScriptParser``. It
+/// then searches a look-ahead window of the script for the last few
+/// spoken words. If it finds a match, the cursor moves forward. If not,
+/// the cursor stays where it is. Matcher-driven movement is always
+/// forward. A transcript that drifts backwards never moves the cursor
+/// backwards.
 ///
-/// `setPosition(matchIndex:)` is the manual override for user-driven scrubbing
-/// (drag-to-scroll, tap-to-jump). It bypasses the forward-only rule and
-/// clamps to the script's valid range.
+/// ``setPosition(matchIndex:)`` and
+/// ``setPosition(displayIndex:snapDirection:)`` are for user-driven
+/// movement, such as drag-to-scroll or tap-to-jump. They ignore the
+/// forward-only rule and clamp the cursor to the script's valid range.
 ///
 /// ## Concurrency
 ///
-/// `ScriptTracker` is `@MainActor`-isolated and deliberately *not*
-/// `Sendable`. SwiftUI's observation system expects `@Observable` state
-/// to be touched on the main actor, so every property read,
-/// ``consume(transcript:)`` call, and `setPosition` call must
-/// happen on the main actor:
+/// `ScriptTracker` is isolated to the main actor and is not `Sendable`.
+/// SwiftUI expects `@Observable` state to change on the main actor. Read
+/// properties, call ``consume(transcript:)``, and call `setPosition` on
+/// the main actor only:
 ///
 /// ```swift
 /// Task {
@@ -37,12 +37,16 @@ import Observation
 ///
 /// ## Driving the tracker from a host app
 ///
-/// A SwiftUI host typically parses the script once with ``ScriptParser``,
-/// holds the tracker as view state, renders ``ParsedScript/displayWords``
-/// while highlighting the word at ``currentDisplayIndex``, and feeds
-/// ``consume(transcript:)`` from a ``SpeechService`` transcript stream.
-/// Tapping a word jumps the cursor via
-/// ``setPosition(displayIndex:snapDirection:)``:
+/// A SwiftUI host usually does the following:
+///
+/// 1. Parses the script once with ``ScriptParser``.
+/// 2. Keeps the tracker as view state.
+/// 3. Renders ``ParsedScript/displayWords`` and highlights the word at
+///    ``currentDisplayIndex``.
+/// 4. Feeds ``consume(transcript:)`` from a ``SpeechService`` transcript
+///    stream.
+/// 5. Moves the cursor with ``setPosition(displayIndex:snapDirection:)``
+///    when the user taps a word.
 ///
 /// ```swift
 /// import Recto
@@ -66,7 +70,7 @@ import Observation
 ///                             word.id == tracker.currentDisplayIndex ? .bold : .regular
 ///                         )
 ///                         .onTapGesture {
-///                             // Snap forward past speaker names / stage directions.
+///                             // Skip forward past speaker names and stage directions.
 ///                             tracker.setPosition(
 ///                                 displayIndex: word.id,
 ///                                 snapDirection: .forward
@@ -76,9 +80,8 @@ import Observation
 ///             }
 ///         }
 ///         .task {
-///             // A SwiftUI `.task` body is main-actor isolated, so the
-///             // @MainActor tracker can be called directly here — no
-///             // `MainActor.run` wrapper is needed.
+///             // A SwiftUI `.task` body runs on the main actor, so the
+///             // tracker can be called directly. No `MainActor.run` is needed.
 ///             try? await speech.prepare()
 ///             for await transcript in speech.transcripts {
 ///                 tracker.consume(transcript: transcript)
@@ -88,71 +91,73 @@ import Observation
 /// }
 /// ```
 ///
-/// Audio capture itself stays in the host app: capture buffers and feed
-/// them to ``SpeechService/consume(_:)`` — via ``AudioBufferConverter``
-/// when your capture API produces `AVAudioPCMBuffer`s. See ``SpeechService``
-/// for that side of the pipeline.
+/// The host app owns audio capture. Capture buffers and pass them to
+/// ``SpeechService/consume(_:)``. If your capture API produces
+/// `AVAudioPCMBuffer` values, convert them with ``AudioBufferConverter``
+/// first. See ``SpeechService`` for details.
 @MainActor
 @Observable
 public final class ScriptTracker {
-    /// The script the tracker is following. Set once at initialisation.
+    /// The script the tracker follows. Set once at initialisation.
     public let script: ParsedScript
 
-    /// The index, into ``ParsedScript/normalisedWords``, of the next
-    /// matchable word the tracker expects to encounter. Starts at `0`.
+    /// The index in ``ParsedScript/normalisedWords`` of the next spoken
+    /// word the tracker expects to hear. Starts at `0`.
     ///
-    /// Updated by ``consume(transcript:)`` (forward-only) and by
-    /// ``setPosition(matchIndex:)`` (any direction). This indexes the *matchable*
-    /// sequence, which omits display-only tokens, so it cannot be used to
-    /// index ``ParsedScript/displayWords`` directly — use
-    /// ``currentDisplayIndex`` to locate the cursor in the displayed
+    /// ``consume(transcript:)`` moves this index forward only.
+    /// ``setPosition(matchIndex:)`` moves it in either direction. This
+    /// index refers to the spoken sequence, which omits display-only
+    /// words. Do not use it to index ``ParsedScript/displayWords``. Use
+    /// ``currentDisplayIndex`` for the cursor's position in the displayed
     /// script.
     public private(set) var currentMatchIndex: Int = 0
 
-    /// The index, into ``ParsedScript/normalisedWords``, of the next word
-    /// the tracker expects to encounter.
+    /// The index in ``ParsedScript/normalisedWords`` of the next spoken
+    /// word the tracker expects to hear.
     ///
-    /// - Important: This name predates the split between the displayed and
-    ///   matchable token sequences and misleadingly implies a position in
-    ///   the displayed script. Use ``currentMatchIndex`` for the matcher
-    ///   position, or ``currentDisplayIndex`` to locate the cursor in
-    ///   ``ParsedScript/displayWords``.
+    /// - Important: Deprecated. The name suggests a position in the
+    ///   displayed script, which is wrong. Use ``currentMatchIndex`` for
+    ///   the matcher position, or ``currentDisplayIndex`` for the position
+    ///   in ``ParsedScript/displayWords``.
     @available(*, deprecated, renamed: "currentMatchIndex", message: "Use currentMatchIndex for the matcher position, or currentDisplayIndex to index displayWords.")
     public var currentWordIndex: Int { currentMatchIndex }
 
-    /// The position in ``ParsedScript/displayWords`` that renders the word
-    /// at ``currentMatchIndex``, or `nil` when the cursor is parked one
-    /// past the final word.
+    /// The position in ``ParsedScript/displayWords`` of the word at
+    /// ``currentMatchIndex``. `nil` when the cursor is one past the final
+    /// word.
     ///
-    /// This is the convenient hook for a UI: ``currentMatchIndex`` indexes
-    /// the matchable ``ParsedScript/normalisedWords``, which omits
-    /// display-only tokens, so it cannot be used to index the displayed
-    /// script directly. This property performs the O(1) translation via
-    /// ``ParsedScript/displayIndex(forMatchIndex:)``.
+    /// Use this property to highlight the current word in a UI.
+    /// ``currentMatchIndex`` indexes the spoken sequence, which omits
+    /// display-only words, so it cannot index the displayed script
+    /// directly. This property converts it with
+    /// ``ParsedScript/displayIndex(forMatchIndex:)`` in constant time.
     public var currentDisplayIndex: Int? {
         script.displayIndex(forMatchIndex: currentMatchIndex)
     }
 
-    /// A signed shift applied to the cursor after each successful match.
+    /// A signed value added to the cursor position after each successful
+    /// match.
     ///
-    /// With `offset = 0` (the default) the cursor lands on the index
-    /// immediately *after* the last matched word — i.e. the next word
-    /// expected. Positive values push the cursor further ahead; negative
-    /// values pull it back towards the matched run. Forward-only still
-    /// applies: a negative offset will never reduce ``currentMatchIndex``.
+    /// With the default of `0`, the cursor lands on the word after the
+    /// last matched word, which is the next word expected. A positive
+    /// value moves the cursor further ahead. A negative value moves it
+    /// back towards the matched words. The forward-only rule still
+    /// applies: a negative offset never reduces ``currentMatchIndex``.
     public var offset: Int
 
-    /// The number of normalised words ahead of ``currentMatchIndex`` that
-    /// the matcher considers when searching for a probe. Wider windows
-    /// are more forgiving of skipped or paraphrased text but cost more
-    /// false matches.
+    /// The number of spoken words after ``currentMatchIndex`` that the
+    /// matcher searches on each ``consume(transcript:)`` call.
+    ///
+    /// A wider window tolerates more skipped or paraphrased text, but
+    /// produces more false matches.
     public var lookAheadWindow: Int
 
-    /// When `true`, the matcher falls back to a single-word probe if
-    /// neither the 3-word nor the 2-word probe finds a match in the
-    /// window. Host apps should set this to `false` if a misfire could be
-    /// costly (e.g., live surtitling). Set it to `true` for noisy or more
-    /// forgiving apps, e.g., a handheld teleprompter.
+    /// Whether the matcher may try a one-word probe when the three-word
+    /// and two-word probes find no match.
+    ///
+    /// Set this to `false` when a wrong match is costly, for example in
+    /// live surtitling. Set it to `true` for more tolerant uses, for
+    /// example a handheld teleprompter.
     public let allowSingleWordFallback: Bool
 
     private static let tailCharacterCount = 80
@@ -164,13 +169,13 @@ public final class ScriptTracker {
     ///
     /// - Parameters:
     ///   - script: The parsed script to follow.
-    ///   - offset: Shift applied to ``currentMatchIndex`` after each
+    ///   - offset: The value added to the cursor position after each
     ///     successful match. Defaults to `0`.
-    ///   - lookAheadWindow: How many words ahead of the cursor the
+    ///   - lookAheadWindow: The number of words after the cursor that the
     ///     matcher searches on each ``consume(transcript:)`` call.
     ///     Defaults to `10`.
-    ///   - allowSingleWordFallback: Whether to permit a one-word
-    ///     last-resort probe. Defaults to `true`.
+    ///   - allowSingleWordFallback: Whether the matcher may try a
+    ///     one-word probe as a last resort. Defaults to `true`.
     public init(
         script: ParsedScript,
         offset: Int = 0,
@@ -183,18 +188,17 @@ public final class ScriptTracker {
         self.allowSingleWordFallback = allowSingleWordFallback
     }
 
-    /// Consumes the latest cumulative transcript and advances the cursor
-    /// if a probe matches.
+    /// Consumes the latest cumulative transcript and moves the cursor
+    /// forward if a probe matches.
     ///
-    /// The tracker looks only at the last 80 characters of `transcript`,
-    /// so callers may pass the full growing transcript on every update
-    /// without worrying about cost. Matcher-driven movement is
-    /// forward-only: a transcript whose tail matches earlier in the
-    /// script than the current cursor never moves the cursor backwards.
+    /// The tracker reads only the last 80 characters of `transcript`. You
+    /// can pass the full, growing transcript on every update at no extra
+    /// cost. Matcher-driven movement is forward only. If the tail of the
+    /// transcript matches text before the cursor, the cursor does not
+    /// move.
     ///
-    /// This method is intended to be driven from
-    /// ``SpeechService/transcripts``; each value yielded by that stream
-    /// can be passed in unchanged.
+    /// Pass each value from ``SpeechService/transcripts`` to this method
+    /// unchanged.
     ///
     /// - Parameter transcript: The cumulative recognised text so far.
     public func consume(transcript: String) {
@@ -231,33 +235,31 @@ public final class ScriptTracker {
         }
     }
 
-    /// How a ``ScriptTracker/setPosition(displayIndex:snapDirection:)`` call
-    /// resolves a tap that lands on a display-only token — one with no
-    /// spoken counterpart, such as a speaker name or stage direction.
+    /// How ``ScriptTracker/setPosition(displayIndex:snapDirection:)``
+    /// resolves a tap on a display-only word, such as a speaker name or a
+    /// stage direction.
     public enum SnapDirection: Sendable {
-        /// Snap to the nearest spoken word at or after the tapped token,
-        /// falling back to the nearest spoken word before it when none
-        /// lies ahead.
+        /// Move to the nearest spoken word at or after the tapped word.
+        /// If there is none, move to the nearest spoken word before it.
         case forward
-        /// Snap to the nearest spoken word at or before the tapped token,
-        /// falling back to the nearest spoken word after it when none
-        /// lies behind.
+        /// Move to the nearest spoken word at or before the tapped word.
+        /// If there is none, move to the nearest spoken word after it.
         case backward
-        /// Leave the cursor where it is; perform no movement.
+        /// Do not move the cursor.
         case reject
     }
 
     /// Moves the cursor to `matchIndex`, clamped to the script's valid
     /// range.
     ///
-    /// Negative inputs clamp to `0`; inputs at or beyond the end of the
-    /// script clamp to the last valid index. Unlike matcher-driven
-    /// movement, this method may move the cursor in any direction; the
-    /// next ``consume(transcript:)`` call resumes from the new position.
+    /// A negative value clamps to `0`. A value at or past the end of the
+    /// script clamps to the last valid index. Unlike matcher-driven
+    /// movement, this method can move the cursor in either direction. The
+    /// next ``consume(transcript:)`` call continues from the new position.
     ///
     /// - Parameter matchIndex: The target index in
-    ///   ``ParsedScript/normalisedWords`` (the matchable sequence). To jump
-    ///   from a tapped displayed word instead, use
+    ///   ``ParsedScript/normalisedWords``, the spoken sequence. To move
+    ///   the cursor from a tapped display word, use
     ///   ``setPosition(displayIndex:snapDirection:)``.
     public func setPosition(matchIndex: Int) {
         let count = script.normalisedWords.count
@@ -277,21 +279,21 @@ public final class ScriptTracker {
         setPosition(matchIndex: index)
     }
 
-    /// Moves the cursor from a position in ``ParsedScript/displayWords``,
-    /// the displayed token sequence used by user-driven scrubbing
-    /// (drag-to-scroll, tap-to-jump).
+    /// Moves the cursor to a position in ``ParsedScript/displayWords``.
     ///
-    /// When the tapped word is spoken (its ``ParsedScript/DisplayWord/matchIndex``
-    /// is non-`nil`) the cursor moves to that word. When it is display-only
-    /// — a speaker name, stage direction, or scene heading with no spoken
-    /// counterpart — `snapDirection` decides how to resolve the tap. Like
-    /// ``setPosition(matchIndex:)``, this bypasses the forward-only rule and
-    /// may move the cursor in any direction.
+    /// Use this method for user-driven movement, such as drag-to-scroll
+    /// or tap-to-jump. If the word at `displayIndex` is spoken, that is,
+    /// its ``ParsedScript/DisplayWord/matchIndex`` is not `nil`, the
+    /// cursor moves to that word. If the word is display-only, such as a
+    /// speaker name, stage direction, or scene heading, `snapDirection`
+    /// decides where the cursor goes. Like ``setPosition(matchIndex:)``,
+    /// this method ignores the forward-only rule and can move the cursor
+    /// in either direction.
     ///
     /// - Parameters:
     ///   - displayIndex: The target position in
     ///     ``ParsedScript/displayWords``. Clamped to the valid range.
-    ///   - snapDirection: How to resolve a tap on a display-only token.
+    ///   - snapDirection: How to resolve a tap on a display-only word.
     ///     Defaults to ``SnapDirection/forward``.
     public func setPosition(displayIndex: Int, snapDirection: SnapDirection = .forward) {
         let display = script.displayWords

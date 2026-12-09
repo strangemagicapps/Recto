@@ -3,61 +3,59 @@ import CoreMedia
 import Foundation
 import Speech
 
-/// On-device speech-to-text service backing the Strange Magic page-format
+/// On-device speech-to-text service for the Strange Magic page-format
 /// apps.
 ///
-/// `SpeechService` wraps the iOS 26 / macOS 26 `SpeechAnalyzer` and
-/// `SpeechTranscriber` APIs in a single actor. You feed it audio as
-/// `CMSampleBuffer`s and read recognised text back from the
-/// ``transcripts`` stream; the service owns everything in between —
-/// downloading the on-device language model, choosing an
-/// analyser-compatible audio format, and resampling each incoming buffer
-/// to match.
+/// `SpeechService` wraps the iOS 26 and macOS 26 `SpeechAnalyzer` and
+/// `SpeechTranscriber` APIs in one actor. You pass it audio as
+/// `CMSampleBuffer` values and read recognised text from the
+/// ``transcripts`` stream. The service does the rest. It downloads the
+/// on-device language model, selects an audio format the analyser
+/// accepts, and resamples each incoming buffer to that format.
 ///
-/// What it gives you:
+/// The service has these properties:
 ///
-/// - **On-device only.** Recognition never contacts a server; there is no
-///   cloud fallback under any circumstance.
-/// - **Cumulative transcripts.** Every value on ``transcripts`` is the
-///   recognised text so far — finalised text plus the latest volatile
-///   tail — so a consumer such as ``ScriptTracker`` can act on the newest
-///   value and ignore earlier ones. The finalised part is capped at a
-///   trailing window (see ``transcripts``); recognition sessions can run
-///   for hours, and nothing consumes more than the last few dozen
+/// - **On-device only.** Recognition never contacts a server. There is
+///   no cloud fallback.
+/// - **Cumulative transcripts.** Each value on ``transcripts`` is the
+///   recognised text so far: the finalised text plus the latest volatile
+///   tail. A consumer such as ``ScriptTracker`` can act on the newest
+///   value and ignore earlier ones. The finalised text is capped at a
+///   trailing window, as described in ``transcripts``. Sessions can run
+///   for hours, and no consumer reads more than the last few dozen
 ///   characters.
-/// - **Two independent streams.** Non-fatal problems (a dropped buffer, a
-///   recoverable hiccup) arrive on ``errors`` without interrupting
-///   ``transcripts``. Fatal *setup* failures instead throw from
-///   ``prepare()``.
-/// - **Format handling for free.** ``consume(_:)`` accepts PCM buffers in
-///   any format and resamples them internally, so you never have to match
-///   the analyser's required format yourself.
+/// - **Two independent streams.** Non-fatal problems, such as a dropped
+///   buffer, arrive on ``errors`` and do not interrupt ``transcripts``.
+///   Fatal setup failures throw from ``prepare()``.
+/// - **Automatic format conversion.** ``consume(_:)`` accepts PCM buffers
+///   in any format and resamples them. You do not have to match the
+///   analyser's format yourself.
 ///
-/// Audio capture itself is the host app's responsibility — `SpeechService`
-/// only consumes buffers. When your capture API produces `AVAudioPCMBuffer`s
-/// (the `AVAudioEngine` family), bridge each one with ``AudioBufferConverter``
-/// first; when it already produces `CMSampleBuffer`s (for example
-/// `AVCaptureSession`), feed them straight in.
+/// The host app owns audio capture. `SpeechService` only consumes
+/// buffers. If your capture API produces `AVAudioPCMBuffer` values, as
+/// `AVAudioEngine` does, convert each one with ``AudioBufferConverter``
+/// first. If it produces `CMSampleBuffer` values, as `AVCaptureSession`
+/// does, pass them in directly.
 ///
 /// ## Lifecycle
 ///
-/// The service is one-shot per session. The expected lifecycle is:
+/// Use one service per session, in this order:
 ///
 /// 1. ``init(locale:)``
 /// 2. ``prepare()``
-/// 3. Many ``consume(_:)`` calls
-/// 4. Optionally ``reset()`` to clear accumulated transcript state
-/// 5. ``finish()`` when done — or rely on `deinit` as a safety net
+/// 3. ``consume(_:)``, once per buffer
+/// 4. ``reset()``, if you need to clear the transcript
+/// 5. ``finish()`` when done. `deinit` also closes the streams.
 ///
-/// After ``finish()`` the streams are terminated and the service should
-/// be discarded; calling ``prepare()`` again is undefined.
+/// After ``finish()``, both streams are closed. Discard the service. Do
+/// not call ``prepare()`` again.
 ///
 /// ## Example
 ///
-/// Capturing the microphone with `AVAudioEngine` and forwarding each
-/// buffer to the service, while observing transcripts and non-fatal
-/// errors. Start the stream consumers *before* ``prepare()`` so no early
-/// output is missed:
+/// This example captures the microphone with `AVAudioEngine`, passes
+/// each buffer to the service, and observes transcripts and non-fatal
+/// errors. Start the stream consumers before you call ``prepare()``, so
+/// that no early output is lost:
 ///
 /// ```swift
 /// import AVFoundation
@@ -82,8 +80,8 @@ import Speech
 /// // Download the model if needed, then start the analyser.
 /// try await service.prepare()
 ///
-/// // Feed live microphone audio. The engine hands us `AVAudioPCMBuffer`s,
-/// // so each one is bridged to a `CMSampleBuffer` before `consume(_:)`.
+/// // Feed live microphone audio. The engine delivers `AVAudioPCMBuffer`s,
+/// // so convert each one to a `CMSampleBuffer` before `consume(_:)`.
 /// let engine = AVAudioEngine()
 /// engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, when in
 ///     let time = CMTime(value: when.sampleTime, timescale: CMTimeScale(when.sampleRate))
@@ -95,92 +93,90 @@ import Speech
 /// }
 /// try engine.start()
 ///
-/// // …later, when the session ends:
+/// // Later, when the session ends:
 /// engine.stop()
 /// engine.inputNode.removeTap(onBus: 0)
 /// await service.finish()
 /// ```
 ///
-/// On first run the language model may need downloading, which can take a
-/// while. Read ``modelState`` to drive UI: it reports
-/// ``ModelState/downloading(progress:)`` (a `0.0 ... 1.0` fraction) while
-/// the asset installs and ``ModelState/ready`` once recognition can begin.
+/// On first run, the language model may need to download. This can take
+/// some time. Read ``modelState`` to drive your UI. It reports
+/// ``ModelState/downloading(progress:)``, with a fraction from `0.0` to
+/// `1.0`, while the model installs, and ``ModelState/ready`` when
+/// recognition can start.
 public actor SpeechService {
 
-    /// Lifecycle state of the on-device recognition model.
+    /// The lifecycle state of the on-device recognition model.
     public nonisolated enum ModelState: Sendable, Equatable {
-        /// The model has not yet been prepared; ``prepare()`` has not
-        /// been called, or a previous session has been torn down.
+        /// The model is not prepared. Either ``prepare()`` has not been
+        /// called, or a previous session has ended.
         case notReady
 
-        /// The on-device model is being downloaded. The associated
-        /// `progress` value is in the range `0.0 ... 1.0`.
+        /// The on-device model is downloading. `progress` is a fraction
+        /// from `0.0` to `1.0`.
         case downloading(progress: Double)
 
-        /// The model is installed and the analyser is ready to accept
-        /// audio buffers.
+        /// The model is installed and the analyser accepts audio buffers.
         case ready
 
-        /// The model or analyser failed terminally. The service will
-        /// not accept further buffers until ``prepare()`` is called
-        /// again.
+        /// The model or analyser failed. The service does not accept
+        /// buffers until ``prepare()`` is called again.
         case failed
     }
 
-    /// Errors surfaced by ``SpeechService``.
+    /// Errors raised by ``SpeechService``.
     ///
-    /// Errors of this type are emitted on the ``errors`` stream for
-    /// non-fatal conditions (e.g. ``audioConversionFailed``), and
-    /// thrown from ``prepare()`` for fatal setup failures.
+    /// Non-fatal errors, such as ``audioConversionFailed``, are sent on
+    /// the ``errors`` stream. Fatal setup errors are thrown from
+    /// ``prepare()``.
     public nonisolated enum SpeechServiceError: Error, Sendable, Equatable {
-        /// The requested locale is not supported by `SpeechTranscriber`
-        /// on this device.
+        /// `SpeechTranscriber` does not support the requested locale on
+        /// this device.
         case unsupportedLocale(Locale)
 
-        /// The on-device model download failed. The associated string
-        /// is a human-readable description of the underlying error.
+        /// The on-device model download failed. The string describes the
+        /// underlying error.
         case modelDownloadFailed(underlying: String)
 
-        /// A single audio buffer could not be converted into a form the
-        /// analyser accepts. The buffer was dropped; the service
-        /// continues to accept subsequent buffers.
+        /// An audio buffer could not be converted to the analyser's
+        /// format. The buffer was dropped. The service continues to
+        /// accept buffers.
         case audioConversionFailed
 
-        /// The analyser failed mid-session. The associated string is a
-        /// human-readable description of the underlying error. The
-        /// service has stopped accepting buffers; call ``prepare()`` to
-        /// restart.
+        /// The analyser failed during a session. The string describes
+        /// the underlying error. The service no longer accepts buffers.
+        /// Call ``prepare()`` to restart.
         case analyserFailed(underlying: String)
 
-        /// A method requiring a prepared analyser (typically
-        /// ``consume(_:)``) was called before ``prepare()`` succeeded.
+        /// A method that needs a prepared analyser, usually
+        /// ``consume(_:)``, was called before ``prepare()`` succeeded.
         case notPrepared
     }
 
-    /// Current lifecycle state of the recognition model.
+    /// The current lifecycle state of the recognition model.
     public private(set) var modelState: ModelState = .notReady
 
-    /// Cumulative recognised text, emitted on every transcription
+    /// The cumulative recognised text, sent on every transcription
     /// update.
     ///
-    /// Cumulative within a bounded window, not from the beginning of
-    /// time: the finalised text is trimmed to its last
-    /// ``retainedCharacterCount`` characters, always at a word boundary,
-    /// so a performance lasting hours does not accumulate a string that
-    /// is re-copied on every update. Values remain a growing suffix of
-    /// what was said; only the far head is dropped. Consumers here look
-    /// at the last 80 characters at most, so the window is wide enough to
-    /// be invisible to them — but do not treat a value as a complete
-    /// record of the session.
+    /// Each value is cumulative within a bounded window, not from the
+    /// start of the session. The finalised text is trimmed to about its
+    /// last 1,000 characters, always at a word boundary. A performance
+    /// that lasts hours therefore does not build a string that is copied
+    /// on every update. Each value is a suffix of what was said. Only the
+    /// oldest text is dropped. Consumers in this package read at most the
+    /// last 80 characters, so the window is wide enough for them. Do not
+    /// treat a value as a complete record of the session.
     ///
-    /// The stream remains open across analyser sessions; only
-    /// ``finish()`` (or deallocation) terminates it. Consumers may
-    /// iterate it on any actor.
+    /// The stream stays open across analyser sessions. Only ``finish()``,
+    /// or deallocation, closes it. You can iterate the stream on any
+    /// actor.
     public nonisolated let transcripts: AsyncStream<String>
 
-    /// Non-fatal errors raised during recognition. Independent of
-    /// ``transcripts`` — emissions here do not terminate the transcript
-    /// stream.
+    /// Non-fatal errors raised during recognition.
+    ///
+    /// This stream is independent of ``transcripts``. A value here does
+    /// not close the transcript stream.
     public nonisolated let errors: AsyncStream<SpeechServiceError>
 
     private nonisolated let transcriptsContinuation: AsyncStream<String>.Continuation
@@ -202,21 +198,20 @@ public actor SpeechService {
     private var volatileText: String = ""
     private var isFinished: Bool = false
 
-    /// How much finalised text to keep behind the newest words.
+    /// The number of finalised characters to keep behind the newest
+    /// words.
     ///
-    /// An order of magnitude more than any consumer reads —
-    /// ``ScriptTracker`` probes the last 80 characters — so trimming can
-    /// never remove something a matcher was about to use, while still
-    /// bounding what an unattended show accumulates over three hours.
+    /// This is about ten times more than any consumer reads.
+    /// ``ScriptTracker`` reads the last 80 characters. Trimming therefore
+    /// never removes text a matcher is about to use, and the string stays
+    /// bounded during a long, unattended show.
     static let retainedCharacterCount = 1_000
 
-    /// Creates a new ``SpeechService`` for the given locale.
+    /// Creates a service for the given locale.
     ///
-    /// The locale is validated by ``prepare()``; construction itself
-    /// never fails.
+    /// ``prepare()`` validates the locale. Initialisation never fails.
     ///
-    /// - Parameter locale: The locale to recognise. Defaults to
-    ///   `en-GB`.
+    /// - Parameter locale: The locale to recognise. Defaults to `en-GB`.
     public init(locale: Locale = Locale(identifier: "en-GB")) {
         self.locale = locale
 
@@ -237,15 +232,15 @@ public actor SpeechService {
     /// Validates the locale, downloads the on-device model if needed,
     /// and starts the analyser.
     ///
-    /// Calling ``prepare()`` on an already-prepared service tears down
-    /// the previous session before starting a new one.
+    /// If the service is already prepared, this method ends the previous
+    /// session before it starts a new one.
     ///
     /// - Throws: ``SpeechServiceError/unsupportedLocale(_:)`` if the
-    ///   locale is not supported,
+    ///   locale is not supported.
     ///   ``SpeechServiceError/modelDownloadFailed(underlying:)`` if the
-    ///   asset download fails, or
+    ///   model download fails.
     ///   ``SpeechServiceError/analyserFailed(underlying:)`` if the
-    ///   analyser cannot be started.
+    ///   analyser does not start.
     public func prepare() async throws {
         guard !isFinished else {
             throw SpeechServiceError.notPrepared
@@ -341,14 +336,14 @@ public actor SpeechService {
 
     /// Submits an audio buffer to the analyser.
     ///
-    /// If the buffer cannot be converted to the analyser's required
-    /// format, ``SpeechServiceError/audioConversionFailed`` is emitted
-    /// on the ``errors`` stream and the buffer is dropped; the service
-    /// remains usable. Buffers submitted before a successful
-    /// ``prepare()`` (or after a fatal failure) are silently ignored.
+    /// If the buffer cannot be converted to the analyser's format, the
+    /// service sends ``SpeechServiceError/audioConversionFailed`` on
+    /// ``errors`` and drops the buffer. The service stays usable. Buffers
+    /// submitted before ``prepare()`` succeeds, or after a fatal failure,
+    /// are ignored without an error.
     ///
-    /// Callers driving the service from `AVAudioEngine` should bridge
-    /// each `AVAudioPCMBuffer` through
+    /// If your audio comes from `AVAudioEngine`, convert each
+    /// `AVAudioPCMBuffer` with
     /// ``AudioBufferConverter/sampleBuffer(from:presentationTime:)``
     /// first.
     ///
@@ -368,17 +363,17 @@ public actor SpeechService {
         inputBuilder.yield(input)
     }
 
-    /// Clears the accumulated transcript state without tearing down the
-    /// analyser. Subsequent ``transcripts`` emissions begin from an
-    /// empty string.
+    /// Clears the accumulated transcript without stopping the analyser.
+    /// The service sends an empty string on ``transcripts``, and later
+    /// values start from empty.
     public func reset() async {
         finalisedText = ""
         volatileText = ""
         transcriptsContinuation.yield("")
     }
 
-    /// Terminates the analyser, finishes both streams, and releases
-    /// resources. Idempotent; subsequent calls are no-ops.
+    /// Stops the analyser, closes both streams, and releases resources.
+    /// Calling this method more than once has no further effect.
     public func finish() async {
         guard !isFinished else { return }
         isFinished = true
@@ -435,12 +430,13 @@ public actor SpeechService {
         transcriptsContinuation.yield(cumulative)
     }
 
-    /// Keeps the last ``retainedCharacterCount`` characters, cut at a word
-    /// boundary so the result never opens mid-word — a half word would
-    /// otherwise become a bogus probe for whatever is matching against it.
+    /// Returns the last ``retainedCharacterCount`` characters of `text`,
+    /// cut at a word boundary. The result never starts with a partial
+    /// word. A partial word would otherwise become a false probe for the
+    /// matcher.
     ///
-    /// Pure and `static` so the windowing rule can be tested without an
-    /// analyser, a microphone, or a locale model.
+    /// This method is pure and `static`, so tests can check the windowing
+    /// rule without an analyser, a microphone, or a locale model.
     static func trimmedToWindow(_ text: String) -> String {
         guard text.count > retainedCharacterCount else { return text }
 
@@ -520,10 +516,11 @@ public actor SpeechService {
             return nil
         }
 
-        // Use the callback-based convert API: it supports sample-rate conversion
-        // and surfaces failures as Swift errors. The single-buffer
-        // `convert(to:from:)` overload throws an Obj-C NSException (uncatchable
-        // from Swift) when source and destination sample rates differ.
+        // Use the callback-based convert API. It supports sample-rate
+        // conversion and reports failures as Swift errors. The single-buffer
+        // `convert(to:from:)` overload throws an Objective-C exception, which
+        // Swift cannot catch, when the source and destination sample rates
+        // differ.
         final class InputState: @unchecked Sendable { var supplied = false }
         let state = InputState()
         var convertError: NSError?

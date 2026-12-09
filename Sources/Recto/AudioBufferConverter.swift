@@ -2,57 +2,51 @@ import AVFoundation
 import CoreMedia
 import Foundation
 
-/// Converts `AVAudioPCMBuffer` instances produced by `AVAudioEngine`
-/// taps into `CMSampleBuffer` instances accepted by
-/// ``SpeechService/consume(_:)``.
+/// Converts `AVAudioPCMBuffer` values from `AVAudioEngine` taps into
+/// `CMSampleBuffer` values for ``SpeechService/consume(_:)``.
 ///
-/// The conversion is identical on iOS and macOS, which is why it lives
-/// in Recto rather than in the consuming apps. The helper is stateless;
-/// every call builds a fresh format description and sample buffer.
+/// The conversion is the same on iOS and macOS, so it lives in Recto
+/// rather than in each app. The converter has no state. Each call
+/// creates a new format description and sample buffer.
 ///
 /// ## When you need it
 ///
-/// ``SpeechService`` accepts audio in exactly one form: `CMSampleBuffer`,
-/// Apple's general-purpose container for timed media samples. Some Apple
-/// audio APIs already hand you that type; others hand you
-/// `AVAudioPCMBuffer`, the container used by Apple's audio-engine APIs.
-/// This converter bridges the second case to the first. Which type you
-/// get depends only on *which API you used to capture the audio* — so
-/// find your capture method in the lists below.
+/// ``SpeechService`` accepts audio only as `CMSampleBuffer`, Apple's
+/// general container for timed media samples. Some Apple audio APIs
+/// produce that type. Others produce `AVAudioPCMBuffer`, the container
+/// used by the audio-engine APIs. This converter changes the second type
+/// into the first. The type you get depends on the API you use to
+/// capture audio. Find your capture method in the lists below.
 ///
-/// **If you used one of these, you have `AVAudioPCMBuffer` — convert it.**
-/// These are the AVAudioEngine-family APIs, the usual route for recording
-/// live microphone input:
+/// **These APIs produce `AVAudioPCMBuffer`. Convert it.** They are the
+/// `AVAudioEngine` family, the usual route for live microphone input:
 ///
-/// - `AVAudioEngine`: calling
-///   `installTap(onBus:bufferSize:format:block:)` on its `inputNode`
-///   repeatedly delivers `AVAudioPCMBuffer`s to your callback closure.
-///   This is by far the most common source for a live mic feed.
-/// - `AVAudioFile`: its `read(into:)` method fills an `AVAudioPCMBuffer`
-///   with audio read from a file on disk.
+/// - `AVAudioEngine`: `installTap(onBus:bufferSize:format:block:)` on
+///   `inputNode` delivers `AVAudioPCMBuffer` values to your closure. This
+///   is the most common source for a live microphone feed.
+/// - `AVAudioFile`: `read(into:)` fills an `AVAudioPCMBuffer` from a
+///   file on disk.
 ///
-/// In these cases, pass each buffer through
-/// ``sampleBuffer(from:presentationTime:)`` and hand the result to
+/// For these, pass each buffer through
+/// ``sampleBuffer(from:presentationTime:)`` and give the result to
 /// ``SpeechService/consume(_:)``.
 ///
-/// **If you used one of these, you already have `CMSampleBuffer` — skip
-/// this converter** and feed the buffers straight into
-/// ``SpeechService/consume(_:)``:
+/// **These APIs produce `CMSampleBuffer`. Skip this converter** and pass
+/// the buffers directly to ``SpeechService/consume(_:)``:
 ///
-/// - `AVCaptureSession` with an `AVCaptureAudioDataOutput` (the same
-///   capture stack used for camera/microphone recording): your
+/// - `AVCaptureSession` with `AVCaptureAudioDataOutput`, the capture
+///   stack used for camera and microphone recording. Your
 ///   `captureOutput(_:didOutput:from:)` delegate method receives
-///   `CMSampleBuffer`s.
-/// - `AVAssetReader` with an `AVAssetReaderTrackOutput` (used to read
-///   audio out of an existing movie or audio file):
-///   `copyNextSampleBuffer()` returns `CMSampleBuffer`s.
-/// - A ReplayKit broadcast extension (used to capture system or app
-///   audio): its `processSampleBuffer(_:with:)` callback delivers
-///   `CMSampleBuffer`s.
+///   `CMSampleBuffer` values.
+/// - `AVAssetReader` with `AVAssetReaderTrackOutput`, used to read audio
+///   from an existing movie or audio file. `copyNextSampleBuffer()`
+///   returns `CMSampleBuffer` values.
+/// - A ReplayKit broadcast extension, used to capture system or app
+///   audio. Its `processSampleBuffer(_:with:)` callback delivers
+///   `CMSampleBuffer` values.
 public enum AudioBufferConverter {
 
-    /// Errors that may be thrown by
-    /// ``sampleBuffer(from:presentationTime:)``.
+    /// Errors thrown by ``sampleBuffer(from:presentationTime:)``.
     public enum ConversionError: Error, Sendable, Equatable {
         /// `CMAudioFormatDescriptionCreate` failed with the given
         /// `OSStatus`.
@@ -66,21 +60,19 @@ public enum AudioBufferConverter {
         case dataBufferAttachmentFailed(OSStatus)
     }
 
-    /// Wraps a PCM audio buffer in a `CMSampleBuffer` carrying the given
+    /// Wraps a PCM audio buffer in a `CMSampleBuffer` with the given
     /// presentation timestamp.
     ///
-    /// The returned sample buffer shares its audio data with `pcmBuffer`;
-    /// the caller must keep `pcmBuffer` alive for as long as the sample
-    /// buffer is in use, or copy the data out first.
+    /// The returned sample buffer shares its audio data with `pcmBuffer`.
+    /// Keep `pcmBuffer` alive for as long as you use the sample buffer,
+    /// or copy the data out first.
     ///
     /// - Parameters:
     ///   - pcmBuffer: The PCM audio buffer to wrap. Its `frameLength`
-    ///     determines the sample count on the resulting sample buffer.
-    ///   - presentationTime: The presentation timestamp to stamp on the
-    ///     resulting sample buffer.
-    /// - Returns: A new `CMSampleBuffer` describing the same audio.
-    /// - Throws: ``ConversionError`` if any of the underlying Core Media
-    ///   calls fail.
+    ///     sets the sample count of the result.
+    ///   - presentationTime: The presentation timestamp for the result.
+    /// - Returns: A new `CMSampleBuffer` that describes the same audio.
+    /// - Throws: ``ConversionError`` if a Core Media call fails.
     public nonisolated static func sampleBuffer(
         from pcmBuffer: AVAudioPCMBuffer,
         presentationTime: CMTime
