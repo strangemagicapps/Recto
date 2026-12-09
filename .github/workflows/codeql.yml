@@ -30,10 +30,11 @@ jobs:
             runner: ubuntu-latest
           # Autobuild fails for Swift: the default macOS runner's Xcode can't
           # handle swift-tools-version 6.3 / the v26 platforms, so build
-          # manually on macos-26 with the latest stable Xcode (as docs.yml does).
+          # manually on a recent macOS image with the latest stable Xcode (as
+          # docs.yml does). Set the MACOS_RUNNER repo variable to change image.
           - language: swift
             build-mode: manual
-            runner: macos-26
+            runner: ${{ vars.MACOS_RUNNER || 'macos-26' }}
     steps:
       - uses: actions/checkout@v6
 
