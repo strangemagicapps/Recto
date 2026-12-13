@@ -238,7 +238,7 @@ public final class ScriptTracker {
     /// How ``ScriptTracker/setPosition(displayIndex:snapDirection:)``
     /// resolves a tap on a display-only word, such as a speaker name or a
     /// stage direction.
-    public enum SnapDirection: Sendable {
+    public nonisolated enum SnapDirection: Sendable {
         /// Move to the nearest spoken word at or after the tapped word.
         /// If there is none, move to the nearest spoken word before it.
         case forward

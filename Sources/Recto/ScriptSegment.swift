@@ -64,7 +64,7 @@
 /// as empty or whitespace-only text, and adds no blank line for them. A
 /// segment normally holds one line. Line breaks inside ``text`` are kept,
 /// in the same way as in ``ScriptParser/parse(_:title:)``.
-public struct ScriptSegment: Sendable, Equatable {
+public nonisolated struct ScriptSegment: Sendable, Equatable {
     /// The source text of the segment, normally one line.
     ///
     /// The parser splits and normalises this text in the same way as
