@@ -29,7 +29,7 @@ import Observation
 /// Task {
 ///     for await transcript in speechService.transcripts {
 ///         await MainActor.run {
-///             tracker.consume(transcript: transcript)
+///             _ = tracker.consume(transcript: transcript)
 ///         }
 ///     }
 /// }
@@ -160,6 +160,51 @@ public final class ScriptTracker {
     /// example a handheld teleprompter.
     public let allowSingleWordFallback: Bool
 
+    /// The number of words in the shortest probe that the matcher tries:
+    /// `1` when ``allowSingleWordFallback`` is `true`, otherwise `2`.
+    public var minimumMatchLength: Int {
+        allowSingleWordFallback ? Self.lastResortProbeLength : Self.fallbackProbeLength
+    }
+
+    /// Whether any speech can move the cursor forward from its current
+    /// position.
+    ///
+    /// This value is `false` when the look-ahead window has too few words
+    /// for the shortest match, which has ``minimumMatchLength`` words. This
+    /// usually means the end of the script. For example, without the
+    /// single-word fallback, the tracker cannot move when one word remains.
+    /// It is also `false` when a negative ``offset`` cancels the movement
+    /// of every possible match.
+    ///
+    /// ``consume(transcript:)`` returns ``MatchResult/cannotAdvance``
+    /// exactly when this value is `false`.
+    public var canAdvance: Bool {
+        let words = script.normalisedWords
+        let length = minimumMatchLength
+        let window = searchWindow
+        guard window.count >= length else { return false }
+
+        // Find the last place in the window where the shortest probe can
+        // match. A token with no letters or digits normalises to an empty
+        // word, which no probe matches.
+        let lastMatchEnd = (window.lowerBound + length ... window.upperBound)
+            .last { end in words[end - length ..< end].allSatisfy { !$0.isEmpty } }
+        guard let lastMatchEnd else { return false }
+        return cursorIndex(afterMatchEndingAt: lastMatchEnd) > currentMatchIndex
+    }
+
+    /// The indices that ``consume(transcript:)`` searches.
+    private var searchWindow: Range<Int> {
+        let remaining = script.normalisedWords.count - currentMatchIndex
+        return currentMatchIndex ..< currentMatchIndex + min(max(lookAheadWindow, 0), remaining)
+    }
+
+    /// Applies ``offset`` to the end of a match and clamps the result to
+    /// the script.
+    private func cursorIndex(afterMatchEndingAt matchEnd: Int) -> Int {
+        min(max(matchEnd + offset, 0), script.normalisedWords.count)
+    }
+
     private static let tailCharacterCount = 80
     private static let primaryProbeLength = 3
     private static let fallbackProbeLength = 2
@@ -188,6 +233,31 @@ public final class ScriptTracker {
         self.allowSingleWordFallback = allowSingleWordFallback
     }
 
+    /// What a call to ``ScriptTracker/consume(transcript:)`` did.
+    public nonisolated enum MatchResult: Sendable, Equatable {
+        /// The tracker moved forward. The values are
+        /// ``ScriptTracker/currentMatchIndex`` before and after the move.
+        case advanced(from: Int, to: Int)
+
+        /// A probe matched, but the tracker did not move, because a
+        /// negative ``ScriptTracker/offset`` cancelled the movement. The
+        /// speaker is on script.
+        case matchedWithoutMoving
+
+        /// The transcript had words, but no probe matched in the
+        /// look-ahead window. This is also the usual result when the same
+        /// words arrive again after a match.
+        case noMatch
+
+        /// The transcript had no words that the tracker can use, for
+        /// example an empty string after ``SpeechService/reset()``.
+        case noWords
+
+        /// No speech can move the tracker from its position, whatever the
+        /// transcript holds. See ``ScriptTracker/canAdvance``.
+        case cannotAdvance
+    }
+
     /// Consumes the latest cumulative transcript and moves the cursor
     /// forward if a probe matches.
     ///
@@ -201,19 +271,21 @@ public final class ScriptTracker {
     /// unchanged.
     ///
     /// - Parameter transcript: The cumulative recognised text so far.
-    public func consume(transcript: String) {
-        let words = script.normalisedWords
-        guard currentMatchIndex < words.count else { return }
+    /// - Returns: Whether the cursor moved, and if not, why. You can ignore
+    ///   this value. In a one-line `MainActor.run` closure, write
+    ///   `_ = tracker.consume(transcript: transcript)` to prevent an
+    ///   unused-result warning.
+    @discardableResult
+    public func consume(transcript: String) -> MatchResult {
+        guard canAdvance else { return .cannotAdvance }
 
         let tail = String(transcript.suffix(Self.tailCharacterCount))
         let probeWords = ScriptParser.parse(tail)
             .normalisedWords
             .filter { !$0.isEmpty }
-        guard !probeWords.isEmpty else { return }
+        guard !probeWords.isEmpty else { return .noWords }
 
-        let windowEnd = min(currentMatchIndex + lookAheadWindow, words.count)
-        guard currentMatchIndex < windowEnd else { return }
-
+        let window = script.normalisedWords[searchWindow]
         let probeLengths: [Int] = allowSingleWordFallback
             ? [Self.primaryProbeLength, Self.fallbackProbeLength, Self.lastResortProbeLength]
             : [Self.primaryProbeLength, Self.fallbackProbeLength]
@@ -221,18 +293,15 @@ public final class ScriptTracker {
         for length in probeLengths {
             guard probeWords.count >= length else { continue }
             let probe = probeWords.suffix(length)
-            guard let matchStart = words[currentMatchIndex ..< windowEnd]
-                .firstRange(of: probe)?.lowerBound
-            else { continue }
+            guard let match = window.firstRange(of: probe) else { continue }
 
-            let matchEnd = matchStart + length
-            let proposed = matchEnd + offset
-            let clamped = min(max(proposed, 0), words.count)
-            if clamped > currentMatchIndex {
-                currentMatchIndex = clamped
-            }
-            return
+            let previous = currentMatchIndex
+            let proposed = cursorIndex(afterMatchEndingAt: match.upperBound)
+            guard proposed > previous else { return .matchedWithoutMoving }
+            currentMatchIndex = proposed
+            return .advanced(from: previous, to: proposed)
         }
+        return .noMatch
     }
 
     /// How ``ScriptTracker/setPosition(displayIndex:snapDirection:)``

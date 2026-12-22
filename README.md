@@ -82,7 +82,7 @@ let tracker = ScriptTracker(
 Task {
     for await transcript in speechService.transcripts {
         await MainActor.run {
-            tracker.consume(transcript: transcript)
+            _ = tracker.consume(transcript: transcript)
         }
     }
 }
@@ -138,8 +138,9 @@ let tracker = ScriptTracker(
 - `ScriptTracker` is isolated to the main actor and is **not**
   `Sendable`. Code that runs off the main actor must call it through
   `MainActor.run`, as in the example above.
-- `SpeechService` is an `actor`. Its `transcripts` and `errors` streams
-  are `nonisolated`. You can observe them independently.
+- `SpeechService` is an `actor`. Its `transcripts`, `transcriptUpdates`
+  and `errors` streams are `nonisolated`. You can observe them
+  independently.
 
 ## Style
 
