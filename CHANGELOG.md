@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/strangemagicapps/Recto/compare/0.1.7...0.1.8) (2026-12-22)
+
+
+### Features
+
+* let the tracker move one word at a time ([#56](https://github.com/strangemagicapps/Recto/issues/56)) ([7cd60e3](https://github.com/strangemagicapps/Recto/commit/7cd60e34dec3374344929947d13ff068722b8888))
+
 ## [0.1.7](https://github.com/strangemagicapps/Recto/compare/0.1.6...0.1.7) (2026-12-22)
 
 
