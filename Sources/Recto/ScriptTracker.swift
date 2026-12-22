@@ -325,4 +325,135 @@ public final class ScriptTracker {
     public func reset() {
         currentMatchIndex = 0
     }
+
+    // MARK: - Reacquisition
+
+    /// One place in the script where a
+    /// ``ScriptTracker/search(transcript:wordsBefore:wordsAfter:probeLength:)``
+    /// probe matched.
+    public nonisolated struct SearchMatch: Sendable, Equatable {
+        /// The matched words, as a range of indices into
+        /// ``ParsedScript/normalisedWords``.
+        public let matchedRange: Range<Int>
+
+        /// The value that ``ScriptTracker/currentMatchIndex`` takes if you
+        /// pass this match to ``ScriptTracker/accept(_:)``.
+        ///
+        /// This is the index after the last matched word, plus
+        /// ``ScriptTracker/offset``, clamped to the script. It can be one
+        /// past the final word.
+        public let targetIndex: Int
+
+        /// The number of words from the cursor to ``targetIndex``, at the
+        /// time of the search. Negative when the match moves the cursor
+        /// back. `0` when the cursor is already in the correct place.
+        public let distance: Int
+    }
+
+    /// The result of
+    /// ``ScriptTracker/search(transcript:wordsBefore:wordsAfter:probeLength:)``.
+    public nonisolated enum SearchResult: Sendable, Equatable {
+        /// The probe matched at exactly one place in the search range. It
+        /// can still occur elsewhere in the script, outside the range.
+        case unique(SearchMatch)
+
+        /// The probe matched at two or more places in the search range.
+        /// The matches are in script order.
+        case ambiguous([SearchMatch])
+
+        /// The probe did not match in the search range, or the transcript
+        /// has fewer words than the probe needs.
+        case noMatch
+    }
+
+    /// Searches the script before and after the cursor for the last words
+    /// of `transcript`. Does not move the cursor.
+    ///
+    /// Use this method to find the speaker's place again after
+    /// ``consume(transcript:)`` finds no match for some time, for example
+    /// when an actor skips or repeats lines. Examine the result, then call
+    /// ``accept(_:)`` if the match is safe:
+    ///
+    /// ```swift
+    /// let result = tracker.search(
+    ///     transcript: transcript,
+    ///     wordsBefore: 100,
+    ///     wordsAfter: 200,
+    ///     probeLength: 5
+    /// )
+    /// if case .unique(let match) = result {
+    ///     tracker.accept(match)
+    /// }
+    /// ```
+    ///
+    /// Unlike ``consume(transcript:)``, this method tries one probe length
+    /// only. It never falls back to a shorter probe, because a short probe
+    /// in a wide range gives many false matches. It ignores
+    /// ``lookAheadWindow`` and ``allowSingleWordFallback``. It also reads
+    /// the full transcript, not only the last 80 characters, so that a
+    /// long probe is never cut short.
+    ///
+    /// - Parameters:
+    ///   - transcript: The cumulative recognised text so far.
+    ///   - wordsBefore: The number of spoken words before the cursor to
+    ///     search. A negative value counts as `0`.
+    ///   - wordsAfter: The number of spoken words to search from the cursor
+    ///     onwards. A negative value counts as `0`. All words of a match
+    ///     must be in the search range.
+    ///   - probeLength: The number of words that must match in sequence. A
+    ///     longer probe gives fewer false matches, but is more easily
+    ///     broken by a misheard word. A value less than `1` counts as `1`.
+    ///     Defaults to `3`.
+    /// - Returns: Whether the probe matched at one place, at more than one
+    ///   place, or not at all.
+    public func search(
+        transcript: String,
+        wordsBefore: Int,
+        wordsAfter: Int,
+        probeLength: Int = 3
+    ) -> SearchResult {
+        let words = script.normalisedWords
+        let length = max(probeLength, 1)
+
+        let probe = ScriptParser.parse(transcript)
+            .normalisedWords
+            .filter { !$0.isEmpty }
+            .suffix(length)
+        guard probe.count == length else { return .noMatch }
+
+        // Limit each distance before adding it, so that `.max` is safe.
+        let lower = currentMatchIndex - min(max(wordsBefore, 0), currentMatchIndex)
+        let upper = currentMatchIndex + min(max(wordsAfter, 0), words.count - currentMatchIndex)
+        guard upper - lower >= length else { return .noMatch }
+
+        // Test every start position. `ranges(of:)` skips overlapping
+        // matches, which would report repeated words as unique.
+        let matches = (lower ... upper - length).compactMap { start -> SearchMatch? in
+            let range = start ..< start + length
+            guard words[range].elementsEqual(probe) else { return nil }
+            let target = min(max(range.upperBound + offset, 0), words.count)
+            return SearchMatch(
+                matchedRange: range,
+                targetIndex: target,
+                distance: target - currentMatchIndex
+            )
+        }
+
+        guard let first = matches.first else { return .noMatch }
+        return matches.count == 1 ? .unique(first) : .ambiguous(matches)
+    }
+
+    /// Moves the cursor to the ``SearchMatch/targetIndex`` of `match`.
+    ///
+    /// This method ignores the forward-only rule and can move the cursor
+    /// in either direction. Unlike ``setPosition(matchIndex:)``, it can
+    /// move the cursor one past the final word, as
+    /// ``consume(transcript:)`` does when it matches the end of the script.
+    ///
+    /// - Parameter match: A match from
+    ///   ``search(transcript:wordsBefore:wordsAfter:probeLength:)`` on this
+    ///   tracker.
+    public func accept(_ match: SearchMatch) {
+        currentMatchIndex = min(max(match.targetIndex, 0), script.normalisedWords.count)
+    }
 }

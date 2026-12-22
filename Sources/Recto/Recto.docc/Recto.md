@@ -47,6 +47,9 @@ apps as the shared text they both rest on.
 - No fuzzy matching, ML models, or extra probe strategies. The 3, 2, and
   1-word probes and the 80-character transcript tail come from real use in
   the sibling apps. Do not change them without evidence from real usage.
+  To find the speaker's place again after a run with no match, use
+  ``ScriptTracker/search(transcript:wordsBefore:wordsAfter:probeLength:)``.
+  It reports exact matches only. The caller decides whether to accept one.
 
 ### Pipeline
 
