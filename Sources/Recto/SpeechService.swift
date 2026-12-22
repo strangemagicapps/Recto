@@ -24,9 +24,12 @@ import Speech
 ///   trailing window, as described in ``transcripts``. Sessions can run
 ///   for hours, and no consumer reads more than the last few dozen
 ///   characters.
-/// - **Two independent streams.** Non-fatal problems, such as a dropped
-///   buffer, arrive on ``errors`` and do not interrupt ``transcripts``.
-///   Fatal setup failures throw from ``prepare()``.
+/// - **Exact word counts.** ``transcriptUpdates`` sends the same text as
+///   ``transcripts``, together with the number of finalised words. Use it
+///   when you must know how many new words the speaker said.
+/// - **Independent error stream.** Non-fatal problems, such as a dropped
+///   buffer, arrive on ``errors`` and do not interrupt the transcript
+///   streams. Fatal setup failures throw from ``prepare()``.
 /// - **Automatic format conversion.** ``consume(_:)`` accepts PCM buffers
 ///   in any format and resamples them. You do not have to match the
 ///   analyser's format yourself.
@@ -47,7 +50,7 @@ import Speech
 /// 4. ``reset()``, if you need to clear the transcript
 /// 5. ``finish()`` when done. `deinit` also closes the streams.
 ///
-/// After ``finish()``, both streams are closed. Discard the service. Do
+/// After ``finish()``, all streams are closed. Discard the service. Do
 /// not call ``prepare()`` again.
 ///
 /// ## Example
@@ -153,6 +156,24 @@ public actor SpeechService {
         case notPrepared
     }
 
+    /// The recognised text at one moment, with the number of finalised
+    /// words.
+    public nonisolated struct Transcript: Sendable, Equatable {
+        /// The finalised text plus the volatile tail, exactly as
+        /// ``SpeechService/transcripts`` sends it.
+        public let text: String
+
+        /// The number of finalised words since the last
+        /// ``SpeechService/prepare()`` or ``SpeechService/reset()``.
+        ///
+        /// This number never decreases between those calls. Trimming
+        /// ``text`` does not change it. Volatile words count only when
+        /// they become final. Words are counted as ``ScriptTracker``
+        /// counts them: a token with no letters or digits, such as a
+        /// dash, is not a word.
+        public let finalisedWordCount: Int
+    }
+
     /// The current lifecycle state of the recognition model.
     public private(set) var modelState: ModelState = .notReady
 
@@ -171,15 +192,30 @@ public actor SpeechService {
     /// The stream stays open across analyser sessions. Only ``finish()``,
     /// or deallocation, closes it. You can iterate the stream on any
     /// actor.
+    ///
+    /// If values arrive faster than you read them, the stream keeps the
+    /// newest 64 and drops older ones. Because values are cumulative, the
+    /// newest value still holds the latest text.
     public nonisolated let transcripts: AsyncStream<String>
+
+    /// The cumulative recognised text with a count of finalised words,
+    /// sent on every transcription update.
+    ///
+    /// This stream sends a value whenever ``transcripts`` does, with the
+    /// same text and the same limits. You can read either stream and
+    /// ignore the other. To find the number of new words, subtract the
+    /// ``Transcript/finalisedWordCount`` of an earlier value from that of
+    /// a later one. ``prepare()`` and ``reset()`` set the count to zero.
+    public nonisolated let transcriptUpdates: AsyncStream<Transcript>
 
     /// Non-fatal errors raised during recognition.
     ///
-    /// This stream is independent of ``transcripts``. A value here does
-    /// not close the transcript stream.
+    /// This stream is independent of ``transcripts`` and
+    /// ``transcriptUpdates``. A value here does not close them.
     public nonisolated let errors: AsyncStream<SpeechServiceError>
 
     private nonisolated let transcriptsContinuation: AsyncStream<String>.Continuation
+    private nonisolated let transcriptUpdatesContinuation: AsyncStream<Transcript>.Continuation
     private nonisolated let errorsContinuation: AsyncStream<SpeechServiceError>.Continuation
 
     private let locale: Locale
@@ -194,8 +230,7 @@ public actor SpeechService {
     private var converter: AVAudioConverter?
     private var converterInputFormat: AVAudioFormat?
 
-    private var finalisedText: String = ""
-    private var volatileText: String = ""
+    private var accumulator = TranscriptAccumulator()
     private var isFinished: Bool = false
 
     /// The number of finalised characters to keep behind the newest
@@ -207,6 +242,12 @@ public actor SpeechService {
     /// bounded during a long, unattended show.
     static let retainedCharacterCount = 1_000
 
+    /// The number of unread values that each transcript stream keeps.
+    ///
+    /// Most consumers read only one of the two transcript streams. Without
+    /// a limit, the unread stream would grow for the full length of a show.
+    static let transcriptBufferLimit = 64
+
     /// Creates a service for the given locale.
     ///
     /// ``prepare()`` validates the locale. Initialisation never fails.
@@ -216,8 +257,16 @@ public actor SpeechService {
         self.locale = locale
 
         var transcriptsContinuation: AsyncStream<String>.Continuation!
-        self.transcripts = AsyncStream { transcriptsContinuation = $0 }
+        self.transcripts = AsyncStream(
+            bufferingPolicy: .bufferingNewest(Self.transcriptBufferLimit)
+        ) { transcriptsContinuation = $0 }
         self.transcriptsContinuation = transcriptsContinuation
+
+        var transcriptUpdatesContinuation: AsyncStream<Transcript>.Continuation!
+        self.transcriptUpdates = AsyncStream(
+            bufferingPolicy: .bufferingNewest(Self.transcriptBufferLimit)
+        ) { transcriptUpdatesContinuation = $0 }
+        self.transcriptUpdatesContinuation = transcriptUpdatesContinuation
 
         var errorsContinuation: AsyncStream<SpeechServiceError>.Continuation!
         self.errors = AsyncStream { errorsContinuation = $0 }
@@ -226,6 +275,7 @@ public actor SpeechService {
 
     deinit {
         transcriptsContinuation.finish()
+        transcriptUpdatesContinuation.finish()
         errorsContinuation.finish()
     }
 
@@ -314,8 +364,7 @@ public actor SpeechService {
         self.analyzerFormat = format
         self.converter = nil
         self.converterInputFormat = nil
-        self.finalisedText = ""
-        self.volatileText = ""
+        self.accumulator = TranscriptAccumulator()
 
         self.resultsTask = Task { [weak self] in
             await self?.consumeResults(from: transcriber)
@@ -364,15 +413,15 @@ public actor SpeechService {
     }
 
     /// Clears the accumulated transcript without stopping the analyser.
-    /// The service sends an empty string on ``transcripts``, and later
-    /// values start from empty.
+    /// The service sends an empty string on ``transcripts``, and an empty
+    /// ``Transcript`` with a word count of zero on ``transcriptUpdates``.
+    /// Later values start from empty.
     public func reset() async {
-        finalisedText = ""
-        volatileText = ""
-        transcriptsContinuation.yield("")
+        accumulator = TranscriptAccumulator()
+        yieldTranscript()
     }
 
-    /// Stops the analyser, closes both streams, and releases resources.
+    /// Stops the analyser, closes all streams, and releases resources.
     /// Calling this method more than once has no further effect.
     public func finish() async {
         guard !isFinished else { return }
@@ -388,6 +437,7 @@ public actor SpeechService {
         tearDownAnalyser()
 
         transcriptsContinuation.finish()
+        transcriptUpdatesContinuation.finish()
         errorsContinuation.finish()
     }
 
@@ -407,27 +457,14 @@ public actor SpeechService {
     }
 
     private func handleResult(_ result: SpeechTranscriber.Result) {
-        let text = String(result.text.characters)
-        if result.isFinal {
-            if !finalisedText.isEmpty, !text.isEmpty {
-                finalisedText.append(" ")
-            }
-            finalisedText.append(text)
-            finalisedText = Self.trimmedToWindow(finalisedText)
-            volatileText = ""
-        } else {
-            volatileText = text
-        }
+        accumulator.append(String(result.text.characters), isFinal: result.isFinal)
+        yieldTranscript()
+    }
 
-        let cumulative: String
-        if volatileText.isEmpty {
-            cumulative = finalisedText
-        } else if finalisedText.isEmpty {
-            cumulative = volatileText
-        } else {
-            cumulative = finalisedText + " " + volatileText
-        }
-        transcriptsContinuation.yield(cumulative)
+    private func yieldTranscript() {
+        let transcript = accumulator.transcript
+        transcriptsContinuation.yield(transcript.text)
+        transcriptUpdatesContinuation.yield(transcript)
     }
 
     /// Returns the last ``retainedCharacterCount`` characters of `text`,
