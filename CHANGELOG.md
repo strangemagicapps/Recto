@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.7](https://github.com/strangemagicapps/Recto/compare/0.1.6...0.1.7) (2026-12-22)
+
+
+### Features
+
+* add two-way search for reacquisition ([#45](https://github.com/strangemagicapps/Recto/issues/45)) ([d5fc0c6](https://github.com/strangemagicapps/Recto/commit/d5fc0c6ced4ba5b674cb1984132801f15026f90d))
+* report match results and finalised word count ([#46](https://github.com/strangemagicapps/Recto/issues/46)) ([a2d0fb9](https://github.com/strangemagicapps/Recto/commit/a2d0fb92894653a9a839d4c3ae0f545e68a8963d))
+
+
+### Bug Fixes
+
+* make ScriptSegment and SnapDirection nonisolated ([#41](https://github.com/strangemagicapps/Recto/issues/41)) ([6d58f0d](https://github.com/strangemagicapps/Recto/commit/6d58f0d27b539e387450aadd4e83087321275059))
+
 ## [0.1.6](https://github.com/strangemagicapps/Recto/compare/0.1.5...0.1.6) (2026-12-09)
 
 
