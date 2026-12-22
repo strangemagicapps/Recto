@@ -82,7 +82,7 @@ let tracker = ScriptTracker(
 Task {
     for await transcript in speechService.transcripts {
         await MainActor.run {
-            tracker.consume(transcript: transcript)
+            _ = tracker.consume(transcript: transcript)
         }
     }
 }

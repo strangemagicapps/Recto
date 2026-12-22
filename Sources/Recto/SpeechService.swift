@@ -172,6 +172,17 @@ public actor SpeechService {
         /// counts them: a token with no letters or digits, such as a
         /// dash, is not a word.
         public let finalisedWordCount: Int
+
+        /// Creates a transcript value, for example to test a consumer
+        /// without live speech.
+        ///
+        /// - Parameters:
+        ///   - text: The recognised text.
+        ///   - finalisedWordCount: The number of finalised words.
+        public init(text: String, finalisedWordCount: Int) {
+            self.text = text
+            self.finalisedWordCount = finalisedWordCount
+        }
     }
 
     /// The current lifecycle state of the recognition model.

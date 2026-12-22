@@ -29,7 +29,7 @@ import Observation
 /// Task {
 ///     for await transcript in speechService.transcripts {
 ///         await MainActor.run {
-///             tracker.consume(transcript: transcript)
+///             _ = tracker.consume(transcript: transcript)
 ///         }
 ///     }
 /// }
@@ -272,7 +272,9 @@ public final class ScriptTracker {
     ///
     /// - Parameter transcript: The cumulative recognised text so far.
     /// - Returns: Whether the cursor moved, and if not, why. You can ignore
-    ///   this value.
+    ///   this value. In a one-line `MainActor.run` closure, write
+    ///   `_ = tracker.consume(transcript: transcript)` to prevent an
+    ///   unused-result warning.
     @discardableResult
     public func consume(transcript: String) -> MatchResult {
         guard canAdvance else { return .cannotAdvance }
