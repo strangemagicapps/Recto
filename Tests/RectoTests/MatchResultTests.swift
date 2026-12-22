@@ -73,11 +73,16 @@ struct MatchResultTests {
         #expect(!tracker.canAdvance)
     }
 
-    @Test func `without the fallback the tracker stops when one word remains`() {
-        #expect(makeTracker(at: 3, fallback: false).canAdvance)
+    @Test func `without the fallback the tracker can still match the last word`() {
         let tracker = makeTracker(at: 4, fallback: false)
+        #expect(tracker.canAdvance)
+        #expect(tracker.consume(transcript: "jumps") == .noMatch)
+        #expect(tracker.consume(transcript: "fox jumps") == .advanced(from: 4, to: 5))
         #expect(!tracker.canAdvance)
-        #expect(tracker.consume(transcript: "fox jumps") == .cannotAdvance)
+    }
+
+    @Test func `without the fallback a one-word script cannot advance`() {
+        #expect(!makeTracker("hello", fallback: false).canAdvance)
     }
 
     @Test func `a look-ahead window shorter than the shortest match stops the tracker`() {
@@ -88,8 +93,9 @@ struct MatchResultTests {
     }
 
     @Test func `a trailing dash is not a word that can match`() {
-        #expect(!makeTracker("the end \u{2014}", at: 1, fallback: false).canAdvance)
-        #expect(makeTracker("the end \u{2014}", at: 1, fallback: true).canAdvance)
+        #expect(makeTracker("the end \u{2014}", at: 1, fallback: false).canAdvance)
+        #expect(!makeTracker("the end \u{2014}", at: 2, fallback: false).canAdvance)
+        #expect(!makeTracker("the end \u{2014}", at: 2, fallback: true).canAdvance)
     }
 
     @Test func `a negative offset can stop the tracker before the final word`() {

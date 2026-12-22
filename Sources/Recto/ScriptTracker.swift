@@ -9,7 +9,9 @@ import Observation
 /// transcript and normalises it in the same way as ``ScriptParser``. It
 /// then searches a look-ahead window of the script for the last few
 /// spoken words. If it finds a match, the cursor moves forward. If not,
-/// the cursor stays where it is. Matcher-driven movement is always
+/// the cursor stays where it is. A match can start with words that the
+/// cursor has already passed, if it ends with a new word. The cursor can
+/// thus move one word at a time. Matcher-driven movement is always
 /// forward. A transcript that drifts backwards never moves the cursor
 /// backwards.
 ///
@@ -169,34 +171,56 @@ public final class ScriptTracker {
     /// Whether any speech can move the cursor forward from its current
     /// position.
     ///
-    /// This value is `false` when the look-ahead window has too few words
-    /// for the shortest match, which has ``minimumMatchLength`` words. This
-    /// usually means the end of the script. For example, without the
-    /// single-word fallback, the tracker cannot move when one word remains.
-    /// It is also `false` when a negative ``offset`` cancels the movement
-    /// of every possible match.
+    /// This value is `false` when no match can end after the cursor. This
+    /// usually means the end of the script. When one word remains, the
+    /// tracker can still move, because a match can start with the word
+    /// before the cursor. A script with only one word is different: without
+    /// the single-word fallback, the tracker cannot move.
+    /// This value is also `false` when a negative ``offset`` cancels the
+    /// movement of every possible match.
     ///
     /// ``consume(transcript:)`` returns ``MatchResult/cannotAdvance``
     /// exactly when this value is `false`.
     public var canAdvance: Bool {
         let words = script.normalisedWords
-        let length = minimumMatchLength
-        let window = searchWindow
-        guard window.count >= length else { return false }
+        return probeLengths.contains { length in
+            let range = searchRange(probeLength: length, allowsContinuation: true)
+            guard range.count >= length else { return false }
 
-        // Find the last place in the window where the shortest probe can
-        // match. A token with no letters or digits normalises to an empty
-        // word, which no probe matches.
-        let lastMatchEnd = (window.lowerBound + length ... window.upperBound)
-            .last { end in words[end - length ..< end].allSatisfy { !$0.isEmpty } }
-        guard let lastMatchEnd else { return false }
-        return cursorIndex(afterMatchEndingAt: lastMatchEnd) > currentMatchIndex
+            // A token with no letters or digits normalises to an empty
+            // word, which no probe matches.
+            return (range.lowerBound + length ... range.upperBound).contains { end in
+                cursorIndex(afterMatchEndingAt: end) > currentMatchIndex
+                    && words[end - length ..< end].allSatisfy { !$0.isEmpty }
+            }
+        }
     }
 
-    /// The indices that ``consume(transcript:)`` searches.
-    private var searchWindow: Range<Int> {
-        let remaining = script.normalisedWords.count - currentMatchIndex
-        return currentMatchIndex ..< currentMatchIndex + min(max(lookAheadWindow, 0), remaining)
+    /// The probe lengths that ``consume(transcript:)`` tries, in order.
+    private var probeLengths: [Int] {
+        allowSingleWordFallback
+            ? [Self.primaryProbeLength, Self.fallbackProbeLength, Self.lastResortProbeLength]
+            : [Self.primaryProbeLength, Self.fallbackProbeLength]
+    }
+
+    /// The indices that ``consume(transcript:)`` searches for a probe of
+    /// `probeLength` words.
+    ///
+    /// The range starts at the cursor. If `allowsContinuation` is `true`,
+    /// it starts early enough for a probe to join words that the cursor
+    /// has passed to one new word. The last match ended at the cursor
+    /// minus ``offset``, so the range is measured from there. A one-word
+    /// probe has no earlier words to join, so its range does not change.
+    private func searchRange(probeLength: Int, allowsContinuation: Bool) -> Range<Int> {
+        let cursor = currentMatchIndex
+        let remaining = script.normalisedWords.count - cursor
+        let end = cursor + min(max(lookAheadWindow, 0), remaining)
+        guard allowsContinuation, probeLength > 1, end > cursor else { return cursor ..< end }
+
+        // Limit the offset before using it, so that extreme values are safe.
+        let limitedOffset = min(max(offset, -probeLength), cursor)
+        let start = cursor - limitedOffset - (probeLength - 1)
+        return min(max(start, 0), cursor) ..< end
     }
 
     /// Applies ``offset`` to the end of a match and clamps the result to
@@ -209,6 +233,14 @@ public final class ScriptTracker {
     private static let primaryProbeLength = 3
     private static let fallbackProbeLength = 2
     private static let lastResortProbeLength = 1
+
+    /// The number of words that ``consume(transcript:)`` compares to find
+    /// out if a transcript is a repeat. This is fewer than the tail holds,
+    /// because new punctuation can push a word out of the tail.
+    private static let repeatCheckWordCount = 8
+
+    /// The last words of the previous transcript.
+    @ObservationIgnored private var previousWords: [String] = []
 
     /// Creates a tracker for `script`.
     ///
@@ -267,6 +299,18 @@ public final class ScriptTracker {
     /// transcript matches text before the cursor, the cursor does not
     /// move.
     ///
+    /// A probe can start with words that the cursor has already passed, if
+    /// it ends with a new word. For example, after "when shall", the
+    /// transcript "when shall we" moves the cursor one word.
+    ///
+    /// ``SpeechService`` can send the same words more than once. If the
+    /// last eight words are the same as in the previous call, nobody has
+    /// said anything new. The probe must then match only words from the
+    /// cursor onwards. If the recogniser corrects one of those eight
+    /// words, the tracker treats the transcript as new speech. The cursor
+    /// can then move one or two words too far, if the script repeats the
+    /// same words or you have just moved the cursor back.
+    ///
     /// Pass each value from ``SpeechService/transcripts`` to this method
     /// unchanged.
     ///
@@ -277,23 +321,25 @@ public final class ScriptTracker {
     ///   unused-result warning.
     @discardableResult
     public func consume(transcript: String) -> MatchResult {
-        guard canAdvance else { return .cannotAdvance }
-
         let tail = String(transcript.suffix(Self.tailCharacterCount))
         let probeWords = ScriptParser.parse(tail)
             .normalisedWords
             .filter { !$0.isEmpty }
-        guard !probeWords.isEmpty else { return .noWords }
 
-        let window = script.normalisedWords[searchWindow]
-        let probeLengths: [Int] = allowSingleWordFallback
-            ? [Self.primaryProbeLength, Self.fallbackProbeLength, Self.lastResortProbeLength]
-            : [Self.primaryProbeLength, Self.fallbackProbeLength]
+        // Record the words even if the tracker cannot move, so that a
+        // repeat is still found after the host app moves the cursor.
+        let lastWords = Array(probeWords.suffix(Self.repeatCheckWordCount))
+        let hasNewWords = lastWords != previousWords
+        previousWords = lastWords
+
+        guard canAdvance else { return .cannotAdvance }
+        guard !probeWords.isEmpty else { return .noWords }
 
         for length in probeLengths {
             guard probeWords.count >= length else { continue }
             let probe = probeWords.suffix(length)
-            guard let match = window.firstRange(of: probe) else { continue }
+            let range = searchRange(probeLength: length, allowsContinuation: hasNewWords)
+            guard let match = script.normalisedWords[range].firstRange(of: probe) else { continue }
 
             let previous = currentMatchIndex
             let proposed = cursorIndex(afterMatchEndingAt: match.upperBound)
