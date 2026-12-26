@@ -31,6 +31,8 @@ apps as the shared text they both rest on.
   `SpeechAnalyzer` and `SpeechTranscriber` APIs. It accepts
   `CMSampleBuffer`s and sends cumulative transcripts and non-fatal errors
   on independent `AsyncStream`s.
+- ``SpeechUpdate``: a guess or some settled words, for consumers that must
+  know which words may still change.
 - ``AudioBufferConverter``: a stateless helper that wraps an
   `AVAudioPCMBuffer` from an `AVAudioEngine` tap in a `CMSampleBuffer`
   for ``SpeechService``.
@@ -76,4 +78,5 @@ Apps that already produce `CMSampleBuffer`s, for example with
 ### Speech recognition
 
 - ``SpeechService``
+- ``SpeechUpdate``
 - ``AudioBufferConverter``
