@@ -59,7 +59,7 @@ apps as the shared text they both rest on.
 
 The core types compose into one audio-to-cursor pipeline:
 
-![Recto pipeline: AVAudioPCMBuffer flows through AudioBufferConverter to CMSampleBuffer, into SpeechService, whose transcripts stream feeds ScriptTracker, whose currentDisplayIndex drives the UI.](pipeline.svg)
+![Recto pipeline: AVAudioPCMBuffer flows through AudioBufferConverter to CMSampleBuffer, into SpeechService, whose speechUpdates stream feeds ScriptTracker, whose currentDisplayIndex drives the UI.](pipeline.svg)
 
 Apps that already produce `CMSampleBuffer`s, for example with
 `AVCaptureSession`, can skip the converter and pass buffers directly to

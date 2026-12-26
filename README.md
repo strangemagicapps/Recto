@@ -54,7 +54,7 @@ Recto has eight public types.
 | `ParsedScript` | A `Sendable` value type that holds the parsed script. |
 | `ScriptParser` | A stateless parser that produces a `ParsedScript`. |
 | `ScriptSegment` | One line of a script, marked as spoken or display-only. |
-| `ScriptTracker` | A `@MainActor @Observable` matcher. It moves a cursor through the script as transcripts arrive. |
+| `ScriptTracker` | A `@MainActor @Observable` matcher. It moves a cursor through the script as speech updates arrive. |
 | `SpeechService` | An actor that wraps `SpeechAnalyzer` and `SpeechTranscriber`. It consumes `CMSampleBuffer`s and sends transcripts and errors on `AsyncStream`s. |
 | `SpeechUpdate` | A guess or some settled words, from `SpeechService.speechUpdates`. Settled words have scores and times. |
 | `SpeechRecording` | A record of the updates from a session, for replay in tests. It holds words, not audio. |
@@ -82,9 +82,9 @@ let tracker = ScriptTracker(
 )
 
 Task {
-    for await transcript in speechService.transcripts {
+    for await update in speechService.speechUpdates {
         await MainActor.run {
-            _ = tracker.consume(transcript: transcript)
+            _ = tracker.consume(update)
         }
     }
 }
