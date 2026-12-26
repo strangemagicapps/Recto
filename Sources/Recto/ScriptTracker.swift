@@ -114,6 +114,14 @@ public final class ScriptTracker {
     /// script.
     public private(set) var currentMatchIndex: Int = 0
 
+    /// The index in ``ParsedScript/normalisedWords`` of the next word that
+    /// the speaker is expected to say.
+    ///
+    /// ``consume(_:)`` works this out again for each guess, so it can move
+    /// back when the recogniser corrects a guess. It does not include
+    /// ``offset``. Use ``currentMatchIndex`` for the position to show.
+    public private(set) var speakerMatchIndex: Int = 0
+
     /// The index in ``ParsedScript/normalisedWords`` of the next spoken
     /// word the tracker expects to hear.
     ///
@@ -239,6 +247,9 @@ public final class ScriptTracker {
     /// because new punctuation can push a word out of the tail.
     private static let repeatCheckWordCount = 8
 
+    /// The place after the last settled words. Each guess starts here.
+    @ObservationIgnored private var settledPlace = SettledPlace(index: 0)
+
     /// The last words of the previous transcript.
     @ObservationIgnored private var previousWords: [String] = []
 
@@ -345,9 +356,125 @@ public final class ScriptTracker {
             let proposed = cursorIndex(afterMatchEndingAt: match.upperBound)
             guard proposed > previous else { return .matchedWithoutMoving }
             currentMatchIndex = proposed
+            place(speakerAt: match.upperBound)
             return .advanced(from: previous, to: proposed)
         }
         return .noMatch
+    }
+
+    // MARK: - Guesses and settled words
+
+    /// What a call to ``ScriptTracker/consume(_:)`` did.
+    public nonisolated struct UpdateResult: Sendable, Equatable {
+        /// ``ScriptTracker/currentMatchIndex`` before the call.
+        public let previousMatchIndex: Int
+
+        /// ``ScriptTracker/currentMatchIndex`` after the call.
+        public let matchIndex: Int
+
+        /// ``ScriptTracker/speakerMatchIndex`` before the call.
+        public let previousSpeakerMatchIndex: Int
+
+        /// ``ScriptTracker/speakerMatchIndex`` after the call.
+        public let speakerMatchIndex: Int
+
+        /// Whether the newest word of the update matched the script. This
+        /// is also `true` for a repeated guess that matches, although the
+        /// tracker does not move. It is `false` if the update has no words.
+        public let newestWordMatched: Bool
+    }
+
+    /// Follows a guess or some settled words from
+    /// ``SpeechService/speechUpdates``.
+    ///
+    /// The tracker keeps a settled place in the script. Settled words move
+    /// that place. For a guess, the tracker starts from the settled place
+    /// and works out ``speakerMatchIndex`` again, so a new guess replaces
+    /// the old one:
+    ///
+    /// - A repeated guess gives the same place.
+    /// - A corrected guess gives the same place as if the correction had
+    ///   arrived first.
+    /// - Settled words that do not fit the script leave the settled place
+    ///   where it was.
+    ///
+    /// The tracker compares the last three words with the script, then the
+    /// last two, then the last one if ``allowSingleWordFallback`` is
+    /// `true`. It does this after each word, inside ``lookAheadWindow``.
+    ///
+    /// The last word of a guess can be half a word. It normally matches
+    /// nothing. If it is also a word of the script, such as "a" from
+    /// "again", it can move the tracker only when it fits with the words
+    /// before it, or is the next word. The next guess corrects
+    /// ``speakerMatchIndex``.
+    ///
+    /// Pass every update to this method, in order. Do not also call
+    /// ``consume(transcript:)`` on the same tracker.
+    ///
+    /// ```swift
+    /// for await update in speech.speechUpdates {
+    ///     tracker.consume(update)
+    /// }
+    /// ```
+    ///
+    /// - Parameter update: The next update.
+    /// - Returns: The positions before and after, and whether the newest
+    ///   word matched. You can ignore this value.
+    @discardableResult
+    public func consume(_ update: SpeechUpdate) -> UpdateResult {
+        let previous = currentMatchIndex
+        let previousSpeaker = speakerMatchIndex
+        var newestWordMatched = false
+
+        switch update {
+        case .started, .cleared:
+            // No guess is current, and the next words do not continue the
+            // words before.
+            settledPlace = SettledPlace(index: settledPlace.index)
+            moveSpeaker(to: settledPlace.index)
+        case .guess(let text, _):
+            let place = follow(text, isGuess: true)
+            newestWordMatched = place.newestWordMatched
+            moveSpeaker(to: place.index)
+        case .settled(let text, _):
+            settledPlace = follow(text, isGuess: false)
+            newestWordMatched = settledPlace.newestWordMatched
+            moveSpeaker(to: settledPlace.index)
+        }
+
+        return UpdateResult(
+            previousMatchIndex: previous,
+            matchIndex: currentMatchIndex,
+            previousSpeakerMatchIndex: previousSpeaker,
+            speakerMatchIndex: speakerMatchIndex,
+            newestWordMatched: newestWordMatched
+        )
+    }
+
+    private func follow(_ text: String, isGuess: Bool) -> SettledPlace {
+        settledPlace.following(
+            ScriptParser.parse(text).normalisedWords.filter { !$0.isEmpty },
+            in: script.normalisedWords,
+            window: lookAheadWindow,
+            allowsSingleWord: allowSingleWordFallback,
+            lastWordMayBePartial: isGuess
+        )
+    }
+
+    /// Moves the speaker's position, and moves ``currentMatchIndex``
+    /// forward if the speaker has passed it.
+    private func moveSpeaker(to index: Int) {
+        guard index != speakerMatchIndex else { return }
+        speakerMatchIndex = index
+        let shown = cursorIndex(afterMatchEndingAt: index)
+        if shown > currentMatchIndex { currentMatchIndex = shown }
+    }
+
+    /// Puts the speaker and the settled place at `index`, for a move that
+    /// does not come from ``consume(_:)``.
+    private func place(speakerAt index: Int) {
+        settledPlace = SettledPlace(index: index)
+        speakerMatchIndex = index
     }
 
     /// How ``ScriptTracker/setPosition(displayIndex:snapDirection:)``
@@ -383,6 +510,7 @@ public final class ScriptTracker {
             return
         }
         currentMatchIndex = min(max(matchIndex, 0), count - 1)
+        place(speakerAt: currentMatchIndex)
     }
 
     /// Moves the cursor to `index`, clamped to the script's valid range.
@@ -439,6 +567,7 @@ public final class ScriptTracker {
     /// Resets the cursor to the beginning of the script.
     public func reset() {
         currentMatchIndex = 0
+        place(speakerAt: 0)
     }
 
     // MARK: - Reacquisition
@@ -569,6 +698,8 @@ public final class ScriptTracker {
     ///   ``search(transcript:wordsBefore:wordsAfter:probeLength:)`` on this
     ///   tracker.
     public func accept(_ match: SearchMatch) {
-        currentMatchIndex = min(max(match.targetIndex, 0), script.normalisedWords.count)
+        let count = script.normalisedWords.count
+        currentMatchIndex = min(max(match.targetIndex, 0), count)
+        place(speakerAt: min(max(match.matchedRange.upperBound, 0), count))
     }
 }
