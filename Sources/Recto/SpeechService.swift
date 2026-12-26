@@ -2,6 +2,7 @@
 import CoreMedia
 import Foundation
 import Speech
+import Synchronization
 
 /// On-device speech-to-text service for the Strange Magic page-format
 /// apps.
@@ -235,6 +236,19 @@ public actor SpeechService {
     /// and drops older ones. This is several minutes of speech.
     public nonisolated let speechUpdates: AsyncStream<SpeechUpdate>
 
+    /// The number of seconds of audio that the service has accepted since
+    /// ``prepare()``.
+    ///
+    /// This is on the same scale as the times in ``speechUpdates``. Read it
+    /// when the user taps a word, and pass it to
+    /// ``ScriptTracker/setPosition(matchIndex:audioTime:)``. You can read
+    /// it on any actor.
+    public nonisolated var audioTime: TimeInterval {
+        acceptedAudio.withLock { $0 }
+    }
+
+    private nonisolated let acceptedAudio = Mutex<TimeInterval>(0)
+
     /// Non-fatal errors raised during recognition.
     ///
     /// This stream is independent of the transcript streams. A value here does not close them.
@@ -413,6 +427,7 @@ public actor SpeechService {
         self.converter = nil
         self.converterInputFormat = nil
         self.accumulator = TranscriptAccumulator()
+        acceptedAudio.withLock { $0 = 0 }
         speechUpdatesContinuation.yield(.started)
 
         self.resultsTask = Task { [weak self] in
@@ -459,6 +474,8 @@ public actor SpeechService {
 
         let input = AnalyzerInput(buffer: pcmBuffer)
         inputBuilder.yield(input)
+        let duration = Double(pcmBuffer.frameLength) / pcmBuffer.format.sampleRate
+        acceptedAudio.withLock { $0 += duration }
     }
 
     /// Clears the accumulated transcript without stopping the analyser.
