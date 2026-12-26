@@ -1,0 +1,1044 @@
+{
+  "entries" : [
+    {
+      "arrivalTime" : 0.000580666,
+      "update" : {
+        "started" : {
+
+        }
+      }
+    },
+    {
+      "arrivalTime" : 1.124135833,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 1.124322791,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So f"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 1.124531541,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So foul"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 2.020418291,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So foul and"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 2.021259958,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So foul and fair"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 2.022134791,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So foul and fair a"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 2.023176166,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So foul and fair a day"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 2.024114208,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So foul and fair a day I"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 2.025206333,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So foul and fair a day I have"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 3.016194291,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So foul and fair a day I have not"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 3.017605166,
+      "update" : {
+        "guess" : {
+          "startTime" : 0,
+          "text" : "So foul and fair a day I have not seen"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 4.07244975,
+      "update" : {
+        "settled" : {
+          "text" : "So foul and fair a day I have not seen.",
+          "words" : [
+            {
+              "confidence" : 0.988,
+              "endTime" : 0.24,
+              "startTime" : 0,
+              "text" : "So"
+            },
+            {
+              "confidence" : 0.997,
+              "endTime" : 0.66,
+              "startTime" : 0.24,
+              "text" : "foul"
+            },
+            {
+              "confidence" : 0.998,
+              "endTime" : 1.02,
+              "startTime" : 0.66,
+              "text" : "and"
+            },
+            {
+              "confidence" : 0.94,
+              "endTime" : 1.14,
+              "startTime" : 1.02,
+              "text" : "fair"
+            },
+            {
+              "confidence" : 0.943,
+              "endTime" : 1.38,
+              "startTime" : 1.14,
+              "text" : "a"
+            },
+            {
+              "confidence" : 0.994,
+              "endTime" : 1.5,
+              "startTime" : 1.38,
+              "text" : "day"
+            },
+            {
+              "confidence" : 0.997,
+              "endTime" : 1.74,
+              "startTime" : 1.5,
+              "text" : "I"
+            },
+            {
+              "confidence" : 0.996,
+              "endTime" : 1.86,
+              "startTime" : 1.74,
+              "text" : "have"
+            },
+            {
+              "confidence" : 0.999,
+              "endTime" : 2.04,
+              "startTime" : 1.86,
+              "text" : "not"
+            },
+            {
+              "confidence" : 0.599,
+              "endTime" : 2.94,
+              "startTime" : 2.04,
+              "text" : "seen."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "arrivalTime" : 4.072469625,
+      "update" : {
+        "guess" : {
+          "startTime" : 3,
+          "text" : " ha"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 4.072482291,
+      "update" : {
+        "guess" : {
+          "startTime" : 3,
+          "text" : " ha,"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 4.9171645,
+      "update" : {
+        "guess" : {
+          "startTime" : 3,
+          "text" : " ha, hell"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 4.91751275,
+      "update" : {
+        "guess" : {
+          "startTime" : 3,
+          "text" : " ha, hell,"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 5.917802624999999,
+      "update" : {
+        "guess" : {
+          "startTime" : 3,
+          "text" : " ha, hell, hell"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 5.9412825830000005,
+      "update" : {
+        "settled" : {
+          "text" : " Hell, hell, hell.",
+          "words" : [
+            {
+              "confidence" : 0.449,
+              "endTime" : 3.48,
+              "startTime" : 3,
+              "text" : "Hell,"
+            },
+            {
+              "confidence" : 0.612,
+              "endTime" : 4.32,
+              "startTime" : 3.48,
+              "text" : "hell,"
+            },
+            {
+              "confidence" : 0.471,
+              "endTime" : 5.1,
+              "startTime" : 4.32,
+              "text" : "hell."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "arrivalTime" : 5.941303166,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " less"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 5.941382083000001,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 6.814732875000001,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 6.815264458,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Mac"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 6.815943540999999,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macb"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 6.816757958,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 7.825147083000001,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 7.826151208,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and g"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 7.827068875,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and gre"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 7.828540083000001,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 8.816180791,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater,"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 8.817583583000001,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater, not"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 8.819184791,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater, not so"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 8.820807583,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater, not so happy"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 9.725827291,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater, not so happy,"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 9.727645,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater, not so happy, yet"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 9.730290083,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater, not so happy, yet much"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 9.732404665999999,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater, not so happy, yet much happ"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 10.719966375,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater, not so happy, yet much happier"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 10.722809125,
+      "update" : {
+        "guess" : {
+          "startTime" : 5.16,
+          "text" : " lesser than Macbeth and greater, not so happy, yet much happier."
+        }
+      }
+    },
+    {
+      "arrivalTime" : 10.783612666,
+      "update" : {
+        "settled" : {
+          "text" : " lesser than Macbeth, and greater, not so happy, yet much happier.",
+          "words" : [
+            {
+              "confidence" : 0.88,
+              "endTime" : 5.64,
+              "startTime" : 5.16,
+              "text" : "lesser"
+            },
+            {
+              "confidence" : 0.995,
+              "endTime" : 5.82,
+              "startTime" : 5.64,
+              "text" : "than"
+            },
+            {
+              "confidence" : 0.787,
+              "endTime" : 6.78,
+              "startTime" : 5.82,
+              "text" : "Macbeth,"
+            },
+            {
+              "confidence" : 0.934,
+              "endTime" : 6.9,
+              "startTime" : 6.78,
+              "text" : "and"
+            },
+            {
+              "confidence" : 0.766,
+              "endTime" : 7.74,
+              "startTime" : 6.9,
+              "text" : "greater,"
+            },
+            {
+              "confidence" : 0.847,
+              "endTime" : 7.86,
+              "startTime" : 7.74,
+              "text" : "not"
+            },
+            {
+              "confidence" : 0.991,
+              "endTime" : 8.04,
+              "startTime" : 7.86,
+              "text" : "so"
+            },
+            {
+              "confidence" : 0.815,
+              "endTime" : 8.76,
+              "startTime" : 8.04,
+              "text" : "happy,"
+            },
+            {
+              "confidence" : 0.926,
+              "endTime" : 8.88,
+              "startTime" : 8.76,
+              "text" : "yet"
+            },
+            {
+              "confidence" : 0.997,
+              "endTime" : 9.18,
+              "startTime" : 8.88,
+              "text" : "much"
+            },
+            {
+              "confidence" : 0.909,
+              "endTime" : 9.84,
+              "startTime" : 9.18,
+              "text" : "happier."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "arrivalTime" : 10.783633125,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 11.613058958000002,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry,"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 11.613600708,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 11.614592708,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could somebody"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 12.625401041,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could somebody please"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 12.626981249999998,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could somebody please close"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 12.628590458,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could somebody please close that"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 13.618327665999999,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could somebody please close that door"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 13.620049791000001,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could somebody please close that door at"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 13.622205583000001,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could somebody please close that door at the"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 13.624374375,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could somebody please close that door at the back"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 14.527529625,
+      "update" : {
+        "guess" : {
+          "startTime" : 9.9,
+          "text" : " Sorry, could somebody please close that door at the back?"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 14.573846041,
+      "update" : {
+        "settled" : {
+          "text" : " Sorry, could somebody please close that door at the back?",
+          "words" : [
+            {
+              "confidence" : 0.543,
+              "endTime" : 10.68,
+              "startTime" : 9.9,
+              "text" : "Sorry,"
+            },
+            {
+              "confidence" : 0.788,
+              "endTime" : 10.92,
+              "startTime" : 10.68,
+              "text" : "could"
+            },
+            {
+              "confidence" : 0.998,
+              "endTime" : 11.16,
+              "startTime" : 10.92,
+              "text" : "somebody"
+            },
+            {
+              "confidence" : 0.997,
+              "endTime" : 11.7,
+              "startTime" : 11.16,
+              "text" : "please"
+            },
+            {
+              "confidence" : 0.998,
+              "endTime" : 11.94,
+              "startTime" : 11.7,
+              "text" : "close"
+            },
+            {
+              "confidence" : 0.994,
+              "endTime" : 12.18,
+              "startTime" : 11.94,
+              "text" : "that"
+            },
+            {
+              "confidence" : 0.999,
+              "endTime" : 12.54,
+              "startTime" : 12.18,
+              "text" : "door"
+            },
+            {
+              "confidence" : 0.989,
+              "endTime" : 12.66,
+              "startTime" : 12.54,
+              "text" : "at"
+            },
+            {
+              "confidence" : 0.996,
+              "endTime" : 12.78,
+              "startTime" : 12.66,
+              "text" : "the"
+            },
+            {
+              "confidence" : 0.866,
+              "endTime" : 13.5,
+              "startTime" : 12.78,
+              "text" : "back?"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "arrivalTime" : 14.573877375,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Th"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 14.573898457999999,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 14.573913832999999,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou sh"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 14.573927375,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shal"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 14.573997665999999,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 14.574080791,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 15.523530291,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get k"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 15.524384666,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get kings"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 15.525378208,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get kings,"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 15.526486958000001,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get kings, though"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 16.419891916,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get kings, though th"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 16.421259375,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get kings, though thou"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 16.423147875,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get kings, though thou be"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 16.424756833,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get kings, though thou be n"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 16.426235291,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get kings, though thou be none"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 16.42807575,
+      "update" : {
+        "guess" : {
+          "startTime" : 13.56,
+          "text" : " Thou shalt get kings, though thou be none."
+        }
+      }
+    },
+    {
+      "arrivalTime" : 16.469472791,
+      "update" : {
+        "settled" : {
+          "text" : " Thou shalt get kings, though thou be none.",
+          "words" : [
+            {
+              "confidence" : 0.83,
+              "endTime" : 13.8,
+              "startTime" : 13.56,
+              "text" : "Thou"
+            },
+            {
+              "confidence" : 0.99,
+              "endTime" : 14.04,
+              "startTime" : 13.8,
+              "text" : "shalt"
+            },
+            {
+              "confidence" : 0.984,
+              "endTime" : 14.16,
+              "startTime" : 14.04,
+              "text" : "get"
+            },
+            {
+              "confidence" : 0.578,
+              "endTime" : 14.76,
+              "startTime" : 14.16,
+              "text" : "kings,"
+            },
+            {
+              "confidence" : 0.725,
+              "endTime" : 15.18,
+              "startTime" : 14.76,
+              "text" : "though"
+            },
+            {
+              "confidence" : 0.931,
+              "endTime" : 15.54,
+              "startTime" : 15.18,
+              "text" : "thou"
+            },
+            {
+              "confidence" : 0.994,
+              "endTime" : 15.66,
+              "startTime" : 15.54,
+              "text" : "be"
+            },
+            {
+              "confidence" : 0.766,
+              "endTime" : 15.96,
+              "startTime" : 15.66,
+              "text" : "none."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "arrivalTime" : 17.419444875,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 17.424062583,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 17.424531166,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will ha"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 17.425365708,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will hail"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 18.425385958,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will hail,"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 18.426072416,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will hail, Mac"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 18.426939833,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will hail, Macb"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 18.4278965,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will hail, Macbeth"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 18.429038208,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will hail, Macbeth and"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 18.840438208,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will hail, Macbeth and B"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 18.841662333,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will hail, Macbeth and Blo"
+        }
+      }
+    },
+    {
+      "arrivalTime" : 18.843310166000002,
+      "update" : {
+        "guess" : {
+          "startTime" : 16.02,
+          "text" : " so will hail, Macbeth and Blo."
+        }
+      }
+    },
+    {
+      "arrivalTime" : 18.883488,
+      "update" : {
+        "settled" : {
+          "text" : " So will hail, Macbeth and Banclo.",
+          "words" : [
+            {
+              "confidence" : 0.339,
+              "endTime" : 16.5,
+              "startTime" : 16.2,
+              "text" : "So"
+            },
+            {
+              "confidence" : 0.769,
+              "endTime" : 16.68,
+              "startTime" : 16.5,
+              "text" : "will"
+            },
+            {
+              "confidence" : 0.817,
+              "endTime" : 17.4,
+              "startTime" : 16.68,
+              "text" : "hail,"
+            },
+            {
+              "confidence" : 0.955,
+              "endTime" : 17.88,
+              "startTime" : 17.4,
+              "text" : "Macbeth"
+            },
+            {
+              "confidence" : 0.958,
+              "endTime" : 18.06,
+              "startTime" : 17.88,
+              "text" : "and"
+            },
+            {
+              "confidence" : 0.601,
+              "endTime" : 18.66,
+              "startTime" : 18.06,
+              "text" : "Banclo."
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
