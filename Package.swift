@@ -34,6 +34,7 @@ let package = Package(
         .testTarget(
             name: "RectoTests",
             dependencies: ["Recto"],
+            resources: [.copy("Recordings")],
             swiftSettings: swiftSettings
         ),
     ],

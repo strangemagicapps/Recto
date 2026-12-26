@@ -33,6 +33,8 @@ apps as the shared text they both rest on.
   on independent `AsyncStream`s.
 - ``SpeechUpdate``: a guess or some settled words, for consumers that must
   know which words may still change.
+- ``SpeechRecording``: a record of the updates from a session, for replay in
+  tests. It holds words, not audio.
 - ``AudioBufferConverter``: a stateless helper that wraps an
   `AVAudioPCMBuffer` from an `AVAudioEngine` tap in a `CMSampleBuffer`
   for ``SpeechService``.
@@ -79,4 +81,5 @@ Apps that already produce `CMSampleBuffer`s, for example with
 
 - ``SpeechService``
 - ``SpeechUpdate``
+- ``SpeechRecording``
 - ``AudioBufferConverter``

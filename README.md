@@ -47,7 +47,7 @@ Switch to a tagged version when the API is stable.
 
 ## Public API
 
-Recto has seven public types.
+Recto has eight public types.
 
 | Type | Role |
 | --- | --- |
@@ -57,6 +57,7 @@ Recto has seven public types.
 | `ScriptTracker` | A `@MainActor @Observable` matcher. It moves a cursor through the script as transcripts arrive. |
 | `SpeechService` | An actor that wraps `SpeechAnalyzer` and `SpeechTranscriber`. It consumes `CMSampleBuffer`s and sends transcripts and errors on `AsyncStream`s. |
 | `SpeechUpdate` | A guess or some settled words, from `SpeechService.speechUpdates`. Settled words have scores and times. |
+| `SpeechRecording` | A record of the updates from a session, for replay in tests. It holds words, not audio. |
 | `AudioBufferConverter` | A helper that converts `AVAudioPCMBuffer` to `CMSampleBuffer`. |
 
 See the [published DocC documentation](https://strangemagicapps.github.io/Recto/documentation/recto)
@@ -132,6 +133,28 @@ let tracker = ScriptTracker(
     allowSingleWordFallback: false   // Strict matching for surtitles.
 )
 ```
+
+## Recordings for tests
+
+A `SpeechRecording` holds what the recogniser sent, so that a test can
+replay a session without a microphone. To make one from an audio file:
+
+```sh
+cd Tools/RecordSpeech
+swift run record-speech speech.m4a speech.json
+```
+
+The tool plays the file at normal speed. The output has words, scores and
+times, but no audio.
+
+Recordings in `Tests/RectoTests/Recordings` are public. Add only:
+
+- text that is in the public domain, for example Shakespeare
+- speech from a synthetic voice, or from speakers who agreed to publish
+  their words
+- words that you have read first. Off-script talk is recorded too.
+
+Keep all other recordings out of this repository.
 
 ## Concurrency
 
