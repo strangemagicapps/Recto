@@ -106,7 +106,9 @@ public final class ScriptTracker {
     /// The index in ``ParsedScript/normalisedWords`` of the next spoken
     /// word the tracker expects to hear. Starts at `0`.
     ///
-    /// ``consume(transcript:)`` moves this index forward only.
+    /// This is the position to show. ``consume(transcript:)`` moves it
+    /// forward only. ``consume(_:)`` also moves it forward only, unless
+    /// ``correctionRule`` is ``CorrectionRule/goBack``.
     /// ``setPosition(matchIndex:)`` moves it in either direction. This
     /// index refers to the spoken sequence, which omits display-only
     /// words. Do not use it to index ``ParsedScript/displayWords``. Use
@@ -121,6 +123,34 @@ public final class ScriptTracker {
     /// back when the recogniser corrects a guess. It does not include
     /// ``offset``. Use ``currentMatchIndex`` for the position to show.
     public private(set) var speakerMatchIndex: Int = 0
+
+    /// The position in ``ParsedScript/displayWords`` of the word at
+    /// ``speakerMatchIndex``. `nil` when the speaker has said the final
+    /// word.
+    public var speakerDisplayIndex: Int? {
+        script.displayIndex(forMatchIndex: speakerMatchIndex)
+    }
+
+    /// What ``currentMatchIndex`` does when a corrected guess moves
+    /// ``speakerMatchIndex`` back.
+    public nonisolated enum CorrectionRule: Sendable {
+        /// The shown position stays where it is until the speaker passes
+        /// it. This prevents flicker, and follows the rule "when unsure,
+        /// hold".
+        case wait
+
+        /// The shown position goes back with the speaker. It can flicker,
+        /// but always shows the latest result. It never goes back past the
+        /// last settled words.
+        case goBack
+    }
+
+    /// What ``currentMatchIndex`` does when the recogniser corrects a
+    /// guess. Defaults to ``CorrectionRule/wait``.
+    ///
+    /// This affects ``consume(_:)`` only. A change applies from the next
+    /// update.
+    public var correctionRule: CorrectionRule = .wait
 
     /// The index in ``ParsedScript/normalisedWords`` of the next spoken
     /// word the tracker expects to hear.
@@ -249,6 +279,9 @@ public final class ScriptTracker {
 
     /// The place after the last settled words. Each guess starts here.
     @ObservationIgnored private var settledPlace = SettledPlace(index: 0)
+
+    /// The shown position that belongs to ``settledPlace``.
+    @ObservationIgnored private var settledShownIndex = 0
 
     /// The last words of the previous transcript.
     @ObservationIgnored private var previousWords: [String] = []
@@ -408,6 +441,9 @@ public final class ScriptTracker {
     /// before it, or is the next word. The next guess corrects
     /// ``speakerMatchIndex``.
     ///
+    /// ``currentMatchIndex`` follows the speaker. ``correctionRule`` says
+    /// what it does when a correction moves the speaker back.
+    ///
     /// Pass every update to this method, in order. Do not also call
     /// ``consume(transcript:)`` on the same tracker.
     ///
@@ -437,9 +473,11 @@ public final class ScriptTracker {
             newestWordMatched = place.newestWordMatched
             moveSpeaker(to: place.index)
         case .settled(let text, _):
-            settledPlace = follow(text, isGuess: false)
-            newestWordMatched = settledPlace.newestWordMatched
-            moveSpeaker(to: settledPlace.index)
+            let place = follow(text, isGuess: false)
+            newestWordMatched = place.newestWordMatched
+            settledShownIndex = shownIndex(forSpeakerAt: place.index)
+            settledPlace = place
+            moveSpeaker(to: place.index)
         }
 
         return UpdateResult(
@@ -461,19 +499,30 @@ public final class ScriptTracker {
         )
     }
 
-    /// Moves the speaker's position, and moves ``currentMatchIndex``
-    /// forward if the speaker has passed it.
+    /// The position to show for a speaker at `index`, before the
+    /// correction rule. Never before the settled shown position, so that a
+    /// negative ``offset`` cannot undo a move by the app.
+    private func shownIndex(forSpeakerAt index: Int) -> Int {
+        guard index != settledPlace.index else { return settledShownIndex }
+        return max(settledShownIndex, cursorIndex(afterMatchEndingAt: index))
+    }
+
+    /// Moves the speaker's position, and the shown position as
+    /// ``correctionRule`` allows.
     private func moveSpeaker(to index: Int) {
-        guard index != speakerMatchIndex else { return }
-        speakerMatchIndex = index
-        let shown = cursorIndex(afterMatchEndingAt: index)
-        if shown > currentMatchIndex { currentMatchIndex = shown }
+        var shown = shownIndex(forSpeakerAt: index)
+        if correctionRule == .wait { shown = max(shown, currentMatchIndex) }
+
+        // Do not notify observers of a value that did not change.
+        if index != speakerMatchIndex { speakerMatchIndex = index }
+        if shown != currentMatchIndex { currentMatchIndex = shown }
     }
 
     /// Puts the speaker and the settled place at `index`, for a move that
     /// does not come from ``consume(_:)``.
     private func place(speakerAt index: Int) {
         settledPlace = SettledPlace(index: index)
+        settledShownIndex = currentMatchIndex
         speakerMatchIndex = index
     }
 
