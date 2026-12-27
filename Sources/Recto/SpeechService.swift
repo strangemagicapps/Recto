@@ -27,6 +27,9 @@ import Speech
 /// - **Exact word counts.** ``transcriptUpdates`` sends the same text as
 ///   ``transcripts``, together with the number of finalised words. Use it
 ///   when you must know how many new words the speaker said.
+/// - **Guesses and settled words kept apart.** ``speechUpdates`` marks
+///   each update as a guess or as settled. Settled words have scores and
+///   times.
 /// - **Independent error stream.** Non-fatal problems, such as a dropped
 ///   buffer, arrive on ``errors`` and do not interrupt the transcript
 ///   streams. Fatal setup failures throw from ``prepare()``.
@@ -219,14 +222,27 @@ public actor SpeechService {
     /// a later one. ``prepare()`` and ``reset()`` set the count to zero.
     public nonisolated let transcriptUpdates: AsyncStream<Transcript>
 
+    /// Guesses and settled words, sent separately.
+    ///
+    /// Unlike ``transcripts``, these values are not cumulative. A
+    /// ``SpeechUpdate/guess(text:startTime:)`` replaces the previous guess.
+    /// A ``SpeechUpdate/settled(text:words:)`` holds only the words that
+    /// have just settled. Read every value, in order.
+    ///
+    /// The stream stays open across analyser sessions, and
+    /// ``SpeechUpdate/started`` marks the start of each one. If values
+    /// arrive faster than you read them, the stream keeps the newest 1,024
+    /// and drops older ones. This is several minutes of speech.
+    public nonisolated let speechUpdates: AsyncStream<SpeechUpdate>
+
     /// Non-fatal errors raised during recognition.
     ///
-    /// This stream is independent of ``transcripts`` and
-    /// ``transcriptUpdates``. A value here does not close them.
+    /// This stream is independent of the transcript streams. A value here does not close them.
     public nonisolated let errors: AsyncStream<SpeechServiceError>
 
     private nonisolated let transcriptsContinuation: AsyncStream<String>.Continuation
     private nonisolated let transcriptUpdatesContinuation: AsyncStream<Transcript>.Continuation
+    private nonisolated let speechUpdatesContinuation: AsyncStream<SpeechUpdate>.Continuation
     private nonisolated let errorsContinuation: AsyncStream<SpeechServiceError>.Continuation
 
     private let locale: Locale
@@ -259,6 +275,13 @@ public actor SpeechService {
     /// a limit, the unread stream would grow for the full length of a show.
     static let transcriptBufferLimit = 64
 
+    /// The number of unread values that ``speechUpdates`` keeps.
+    ///
+    /// This is larger than ``transcriptBufferLimit``, because a dropped
+    /// value loses words. It is limited, because most apps read only one
+    /// stream.
+    static let speechUpdateBufferLimit = 1_024
+
     /// Creates a service for the given locale.
     ///
     /// ``prepare()`` validates the locale. Initialisation never fails.
@@ -279,6 +302,12 @@ public actor SpeechService {
         ) { transcriptUpdatesContinuation = $0 }
         self.transcriptUpdatesContinuation = transcriptUpdatesContinuation
 
+        var speechUpdatesContinuation: AsyncStream<SpeechUpdate>.Continuation!
+        self.speechUpdates = AsyncStream(
+            bufferingPolicy: .bufferingNewest(Self.speechUpdateBufferLimit)
+        ) { speechUpdatesContinuation = $0 }
+        self.speechUpdatesContinuation = speechUpdatesContinuation
+
         var errorsContinuation: AsyncStream<SpeechServiceError>.Continuation!
         self.errors = AsyncStream { errorsContinuation = $0 }
         self.errorsContinuation = errorsContinuation
@@ -287,6 +316,7 @@ public actor SpeechService {
     deinit {
         transcriptsContinuation.finish()
         transcriptUpdatesContinuation.finish()
+        speechUpdatesContinuation.finish()
         errorsContinuation.finish()
     }
 
@@ -319,9 +349,16 @@ public actor SpeechService {
             throw SpeechServiceError.unsupportedLocale(locale)
         }
 
+        // Scores and times do not change the text or the order of results.
+        // Do not add `.alternativeTranscriptions` without care: one guess
+        // then settles in several pieces, not all at once.
+        let preset = SpeechTranscriber.Preset.progressiveTranscription
         let transcriber = SpeechTranscriber(
             locale: locale,
-            preset: .progressiveTranscription
+            transcriptionOptions: preset.transcriptionOptions,
+            reportingOptions: preset.reportingOptions,
+            attributeOptions: preset.attributeOptions
+                .union([.audioTimeRange, .transcriptionConfidence])
         )
 
         _ = try? await AssetInventory.reserve(locale: locale)
@@ -376,6 +413,7 @@ public actor SpeechService {
         self.converter = nil
         self.converterInputFormat = nil
         self.accumulator = TranscriptAccumulator()
+        speechUpdatesContinuation.yield(.started)
 
         self.resultsTask = Task { [weak self] in
             await self?.consumeResults(from: transcriber)
@@ -426,9 +464,11 @@ public actor SpeechService {
     /// Clears the accumulated transcript without stopping the analyser.
     /// The service sends an empty string on ``transcripts``, and an empty
     /// ``Transcript`` with a word count of zero on ``transcriptUpdates``.
-    /// Later values start from empty.
+    /// Later values start from empty. ``speechUpdates`` sends
+    /// ``SpeechUpdate/cleared``.
     public func reset() async {
         accumulator = TranscriptAccumulator()
+        speechUpdatesContinuation.yield(.cleared)
         yieldTranscript()
     }
 
@@ -449,6 +489,7 @@ public actor SpeechService {
 
         transcriptsContinuation.finish()
         transcriptUpdatesContinuation.finish()
+        speechUpdatesContinuation.finish()
         errorsContinuation.finish()
     }
 
@@ -468,7 +509,16 @@ public actor SpeechService {
     }
 
     private func handleResult(_ result: SpeechTranscriber.Result) {
-        accumulator.append(String(result.text.characters), isFinal: result.isFinal)
+        handleResult(text: result.text, isFinal: result.isFinal, startTime: result.range.start)
+    }
+
+    /// Sends one recognition result on every stream. Tests call this method
+    /// directly, because they cannot create a `SpeechTranscriber.Result`.
+    func handleResult(text: AttributedString, isFinal: Bool, startTime: CMTime) {
+        accumulator.append(String(text.characters), isFinal: isFinal)
+        speechUpdatesContinuation.yield(
+            SpeechUpdate(text: text, isFinal: isFinal, startTime: startTime)
+        )
         yieldTranscript()
     }
 

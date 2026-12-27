@@ -47,7 +47,7 @@ Switch to a tagged version when the API is stable.
 
 ## Public API
 
-Recto has six public types.
+Recto has seven public types.
 
 | Type | Role |
 | --- | --- |
@@ -56,6 +56,7 @@ Recto has six public types.
 | `ScriptSegment` | One line of a script, marked as spoken or display-only. |
 | `ScriptTracker` | A `@MainActor @Observable` matcher. It moves a cursor through the script as transcripts arrive. |
 | `SpeechService` | An actor that wraps `SpeechAnalyzer` and `SpeechTranscriber`. It consumes `CMSampleBuffer`s and sends transcripts and errors on `AsyncStream`s. |
+| `SpeechUpdate` | A guess or some settled words, from `SpeechService.speechUpdates`. Settled words have scores and times. |
 | `AudioBufferConverter` | A helper that converts `AVAudioPCMBuffer` to `CMSampleBuffer`. |
 
 See the [published DocC documentation](https://strangemagicapps.github.io/Recto/documentation/recto)
@@ -138,8 +139,8 @@ let tracker = ScriptTracker(
 - `ScriptTracker` is isolated to the main actor and is **not**
   `Sendable`. Code that runs off the main actor must call it through
   `MainActor.run`, as in the example above.
-- `SpeechService` is an `actor`. Its `transcripts`, `transcriptUpdates`
-  and `errors` streams are `nonisolated`. You can observe them
+- `SpeechService` is an `actor`. Its `transcripts`, `transcriptUpdates`,
+  `speechUpdates` and `errors` streams are `nonisolated`. You can observe them
   independently.
 
 ## Style
