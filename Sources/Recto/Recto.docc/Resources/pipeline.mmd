@@ -1,5 +1,5 @@
 flowchart TD
     A[AVAudioPCMBuffer] -->|AudioBufferConverter| B[CMSampleBuffer]
     B --> C[SpeechService]
-    C -->|transcripts: AsyncStream&lt;String&gt;| D[ScriptTracker]
+    C -->|speechUpdates: AsyncStream&lt;SpeechUpdate&gt;| D[ScriptTracker]
     D -->|currentDisplayIndex| E[UI: SwiftUI / AppKit]

@@ -53,7 +53,7 @@
 /// index, use ``ParsedScript/displayIndex(forMatchIndex:)``. To convert a
 /// display index to a match index, use
 /// ``ParsedScript/DisplayWord/matchIndex``. When the reader taps a
-/// display-only word, ``ScriptTracker/setPosition(displayIndex:snapDirection:)``
+/// display-only word, ``ScriptTracker/setPosition(displayIndex:snapDirection:audioTime:)``
 /// moves the cursor to the nearest spoken word.
 ///
 /// ## Line layout

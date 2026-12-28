@@ -4,34 +4,58 @@ import Observation
 /// An observable cursor that moves through a ``ParsedScript`` as speech
 /// transcripts arrive.
 ///
-/// `ScriptTracker` is the matching engine used by Quarto and Lilt. On
-/// each ``consume(transcript:)`` call, it takes the tail of the
-/// transcript and normalises it in the same way as ``ScriptParser``. It
-/// then searches a look-ahead window of the script for the last few
-/// spoken words. If it finds a match, the cursor moves forward. If not,
-/// the cursor stays where it is. A match can start with words that the
-/// cursor has already passed, if it ends with a new word. The cursor can
-/// thus move one word at a time. Matcher-driven movement is always
-/// forward. A transcript that drifts backwards never moves the cursor
-/// backwards.
+/// `ScriptTracker` is the matching engine used by Quarto and Lilt. Give it
+/// each update from ``SpeechService/speechUpdates`` with ``consume(_:)``.
+/// It normalises the words in the same way as ``ScriptParser``, and looks
+/// for them in a look-ahead window of the script.
 ///
-/// ``setPosition(matchIndex:)`` and
-/// ``setPosition(displayIndex:snapDirection:)`` are for user-driven
+/// The tracker has two positions:
+///
+/// - ``speakerMatchIndex`` is where the speaker is. The tracker works it
+///   out from the last settled words and the current guess. It can move
+///   back when the recogniser corrects a guess.
+/// - ``currentMatchIndex`` is the position to show. By default, it only
+///   moves forward. See ``correctionRule``.
+///
+/// ``consume(transcript:)`` is the older way to drive the tracker. It
+/// takes the joined text of ``SpeechService/transcripts``, and only moves
+/// forward.
+///
+/// ``setPosition(matchIndex:audioTime:)`` and
+/// ``setPosition(displayIndex:snapDirection:audioTime:)`` are for user-driven
 /// movement, such as drag-to-scroll or tap-to-jump. They ignore the
 /// forward-only rule and clamp the cursor to the script's valid range.
+///
+/// ## Taps during a phrase
+///
+/// Words spoken before a tap can arrive after it, as a repeated guess or
+/// as settled words. With ``consume(_:)``, they do not undo the tap. The
+/// tracker ignores the words that were in the guess at the time of the
+/// tap, and follows new words in the same phrase without a delay.
+///
+/// Give the audio time of the tap too:
+///
+/// ```swift
+/// tracker.setPosition(displayIndex: word.id, audioTime: speech.audioTime)
+/// ```
+///
+/// A word can be spoken before the tap, but recognised after it. In a
+/// guess it looks like a new word, and can move the tracker for a moment.
+/// When the phrase settles, each word has a time, and the tracker goes
+/// back to the correct place. Without `audioTime`, it cannot do this.
 ///
 /// ## Concurrency
 ///
 /// `ScriptTracker` is isolated to the main actor and is not `Sendable`.
 /// SwiftUI expects `@Observable` state to change on the main actor. Read
-/// properties, call ``consume(transcript:)``, and call `setPosition` on
+/// properties, call ``consume(_:)``, and call `setPosition` on
 /// the main actor only:
 ///
 /// ```swift
 /// Task {
-///     for await transcript in speechService.transcripts {
+///     for await update in speechService.speechUpdates {
 ///         await MainActor.run {
-///             _ = tracker.consume(transcript: transcript)
+///             _ = tracker.consume(update)
 ///         }
 ///     }
 /// }
@@ -45,9 +69,8 @@ import Observation
 /// 2. Keeps the tracker as view state.
 /// 3. Renders ``ParsedScript/displayWords`` and highlights the word at
 ///    ``currentDisplayIndex``.
-/// 4. Feeds ``consume(transcript:)`` from a ``SpeechService`` transcript
-///    stream.
-/// 5. Moves the cursor with ``setPosition(displayIndex:snapDirection:)``
+/// 4. Feeds ``consume(_:)`` from ``SpeechService/speechUpdates``.
+/// 5. Moves the cursor with ``setPosition(displayIndex:snapDirection:audioTime:)``
 ///    when the user taps a word.
 ///
 /// ```swift
@@ -75,7 +98,8 @@ import Observation
 ///                             // Skip forward past speaker names and stage directions.
 ///                             tracker.setPosition(
 ///                                 displayIndex: word.id,
-///                                 snapDirection: .forward
+///                                 snapDirection: .forward,
+///                                 audioTime: speech.audioTime
 ///                             )
 ///                         }
 ///                 }
@@ -85,8 +109,8 @@ import Observation
 ///             // A SwiftUI `.task` body runs on the main actor, so the
 ///             // tracker can be called directly. No `MainActor.run` is needed.
 ///             try? await speech.prepare()
-///             for await transcript in speech.transcripts {
-///                 tracker.consume(transcript: transcript)
+///             for await update in speech.speechUpdates {
+///                 tracker.consume(update)
 ///             }
 ///         }
 ///     }
@@ -109,7 +133,7 @@ public final class ScriptTracker {
     /// This is the position to show. ``consume(transcript:)`` moves it
     /// forward only. ``consume(_:)`` also moves it forward only, unless
     /// ``correctionRule`` is ``CorrectionRule/goBack``.
-    /// ``setPosition(matchIndex:)`` moves it in either direction. This
+    /// ``setPosition(matchIndex:audioTime:)`` moves it in either direction. This
     /// index refers to the spoken sequence, which omits display-only
     /// words. Do not use it to index ``ParsedScript/displayWords``. Use
     /// ``currentDisplayIndex`` for the cursor's position in the displayed
@@ -283,6 +307,12 @@ public final class ScriptTracker {
     /// The shown position that belongs to ``settledPlace``.
     @ObservationIgnored private var settledShownIndex = 0
 
+    /// The words of the current guess, including any earlier speech.
+    @ObservationIgnored private var guessWords: [String] = []
+
+    /// The words to ignore after the app moves the tracker.
+    @ObservationIgnored private var earlierSpeech: EarlierSpeech?
+
     /// The last words of the previous transcript.
     @ObservationIgnored private var previousWords: [String] = []
 
@@ -363,6 +393,14 @@ public final class ScriptTracker {
     ///   this value. In a one-line `MainActor.run` closure, write
     ///   `_ = tracker.consume(transcript: transcript)` to prevent an
     ///   unused-result warning.
+    ///
+    /// - Important: Use ``consume(_:)`` in new code. This method cannot
+    ///   tell settled words from guesses. It will be deprecated when Quarto
+    ///   and Lilt no longer use it.
+    @available(macOS, introduced: 26, deprecated: 100000, message: "Use consume(_:) with SpeechService.speechUpdates.")
+    @available(iOS, introduced: 26, deprecated: 100000, message: "Use consume(_:) with SpeechService.speechUpdates.")
+    @available(tvOS, introduced: 26, deprecated: 100000, message: "Use consume(_:) with SpeechService.speechUpdates.")
+    @available(visionOS, introduced: 26, deprecated: 100000, message: "Use consume(_:) with SpeechService.speechUpdates.")
     @discardableResult
     public func consume(transcript: String) -> MatchResult {
         let tail = String(transcript.suffix(Self.tailCharacterCount))
@@ -463,20 +501,30 @@ public final class ScriptTracker {
         var newestWordMatched = false
 
         switch update {
-        case .started, .cleared:
-            // No guess is current, and the next words do not continue the
-            // words before.
+        case .started:
+            guessWords = []
+            earlierSpeech = nil
+            place(speakerAt: settledPlace.index)
+        case .cleared:
+            // The recogniser can send the cleared words again.
+            ignoreEarlierSpeech(audioTime: earlierSpeech?.audioTime)
             settledPlace = SettledPlace(index: settledPlace.index)
             moveSpeaker(to: settledPlace.index)
-        case .guess(let text, _):
-            let place = follow(text, isGuess: true)
+        case .guess(let text, let startTime):
+            let place = follow(newWords(inGuess: text, startTime: startTime), isGuess: true)
             newestWordMatched = place.newestWordMatched
             moveSpeaker(to: place.index)
-        case .settled(let text, _):
-            let place = follow(text, isGuess: false)
+        case .settled(let text, let words):
+            let (heard, isCorrected) = newWords(inSettled: text, words: words)
+            let place = follow(heard, isGuess: false)
             newestWordMatched = place.newestWordMatched
             settledShownIndex = shownIndex(forSpeakerAt: place.index)
             settledPlace = place
+            // Earlier speech looked new until its times arrived. The app's
+            // choice of place comes before the correction rule.
+            if isCorrected, currentMatchIndex != settledShownIndex {
+                currentMatchIndex = settledShownIndex
+            }
             moveSpeaker(to: place.index)
         }
 
@@ -489,9 +537,58 @@ public final class ScriptTracker {
         )
     }
 
-    private func follow(_ text: String, isGuess: Bool) -> SettledPlace {
+    /// The normalised words of `text`, without the empty ones.
+    private func matchableWords(in text: String) -> [String] {
+        ScriptParser.parse(text).normalisedWords.filter { !$0.isEmpty }
+    }
+
+    /// The words of a guess that are not earlier speech.
+    private func newWords(inGuess text: String, startTime: TimeInterval?) -> [String] {
+        guessWords = matchableWords(in: text)
+        guard let earlierSpeech else { return guessWords }
+        if let startTime, let moved = earlierSpeech.audioTime, startTime >= moved {
+            self.earlierSpeech = nil
+            return guessWords
+        }
+        return Array(guessWords.dropFirst(earlierSpeech.wordCount(in: guessWords)))
+    }
+
+    /// The words of a settled phrase that are not earlier speech, and
+    /// whether their times showed that a guess had let earlier words
+    /// through.
+    private func newWords(
+        inSettled text: String,
+        words: [SpeechUpdate.Word]
+    ) -> (words: [String], isCorrected: Bool) {
+        let heard = matchableWords(in: text)
+        defer { guessWords = [] }
+        guard let earlier = earlierSpeech else { return (heard, false) }
+
+        // Times are better evidence than the old guess. They also find
+        // words that were spoken before the move but not yet recognised.
+        let ends = words.compactMap(\.endTime)
+        if let moved = earlier.audioTime, let lastEnd = ends.last, ends.count == words.count {
+            let new = words
+                .filter { $0.endTime! > moved }
+                .flatMap { matchableWords(in: $0.text) }
+            // The next phrase can hold earlier speech too, if this one
+            // ended before the move.
+            earlierSpeech = lastEnd > moved ? nil : EarlierSpeech(guess: [], audioTime: moved)
+            return (new, heard.count - new.count > earlier.wordCount(in: heard))
+        }
+        earlierSpeech = nil
+        return (Array(heard.dropFirst(earlier.wordCount(in: heard))), false)
+    }
+
+    /// Ignores the words of the current guess if they arrive again.
+    private func ignoreEarlierSpeech(audioTime: TimeInterval?) {
+        let earlier = EarlierSpeech(guess: guessWords, audioTime: audioTime)
+        earlierSpeech = earlier.isEmpty ? nil : earlier
+    }
+
+    private func follow(_ heard: [String], isGuess: Bool) -> SettledPlace {
         settledPlace.following(
-            ScriptParser.parse(text).normalisedWords.filter { !$0.isEmpty },
+            heard,
             in: script.normalisedWords,
             window: lookAheadWindow,
             allowsSingleWord: allowSingleWordFallback,
@@ -520,13 +617,17 @@ public final class ScriptTracker {
 
     /// Puts the speaker and the settled place at `index`, for a move that
     /// does not come from ``consume(_:)``.
-    private func place(speakerAt index: Int) {
-        settledPlace = SettledPlace(index: index)
+    ///
+    /// - Parameters:
+    ///   - index: The index of the next word that the speaker will say.
+    ///   - context: The words before it, if they were heard.
+    private func place(speakerAt index: Int, context: [String] = []) {
+        settledPlace = SettledPlace(index: index, context: context)
         settledShownIndex = currentMatchIndex
         speakerMatchIndex = index
     }
 
-    /// How ``ScriptTracker/setPosition(displayIndex:snapDirection:)``
+    /// How ``ScriptTracker/setPosition(displayIndex:snapDirection:audioTime:)``
     /// resolves a tap on a display-only word, such as a speaker name or a
     /// stage direction.
     public nonisolated enum SnapDirection: Sendable {
@@ -551,8 +652,10 @@ public final class ScriptTracker {
     /// - Parameter matchIndex: The target index in
     ///   ``ParsedScript/normalisedWords``, the spoken sequence. To move
     ///   the cursor from a tapped display word, use
-    ///   ``setPosition(displayIndex:snapDirection:)``.
-    public func setPosition(matchIndex: Int) {
+    ///   ``setPosition(displayIndex:snapDirection:audioTime:)``.
+    /// - Parameter audioTime: The value of ``SpeechService/audioTime`` at
+    ///   the time of the tap. See ``ScriptTracker``.
+    public func setPosition(matchIndex: Int, audioTime: TimeInterval? = nil) {
         let count = script.normalisedWords.count
         guard count > 0 else {
             currentMatchIndex = 0
@@ -560,6 +663,7 @@ public final class ScriptTracker {
         }
         currentMatchIndex = min(max(matchIndex, 0), count - 1)
         place(speakerAt: currentMatchIndex)
+        ignoreEarlierSpeech(audioTime: audioTime)
     }
 
     /// Moves the cursor to `index`, clamped to the script's valid range.
@@ -578,7 +682,7 @@ public final class ScriptTracker {
     /// its ``ParsedScript/DisplayWord/matchIndex`` is not `nil`, the
     /// cursor moves to that word. If the word is display-only, such as a
     /// speaker name, stage direction, or scene heading, `snapDirection`
-    /// decides where the cursor goes. Like ``setPosition(matchIndex:)``,
+    /// decides where the cursor goes. Like ``setPosition(matchIndex:audioTime:)``,
     /// this method ignores the forward-only rule and can move the cursor
     /// in either direction.
     ///
@@ -587,7 +691,13 @@ public final class ScriptTracker {
     ///     ``ParsedScript/displayWords``. Clamped to the valid range.
     ///   - snapDirection: How to resolve a tap on a display-only word.
     ///     Defaults to ``SnapDirection/forward``.
-    public func setPosition(displayIndex: Int, snapDirection: SnapDirection = .forward) {
+    ///   - audioTime: The value of ``SpeechService/audioTime`` at the time
+    ///     of the tap. See ``ScriptTracker``.
+    public func setPosition(
+        displayIndex: Int,
+        snapDirection: SnapDirection = .forward,
+        audioTime: TimeInterval? = nil
+    ) {
         let display = script.displayWords
         guard !display.isEmpty else {
             currentMatchIndex = 0
@@ -597,7 +707,7 @@ public final class ScriptTracker {
 
         // A spoken word resolves directly, regardless of snap direction.
         if let matchIndex = display[clamped].matchIndex {
-            setPosition(matchIndex: matchIndex)
+            setPosition(matchIndex: matchIndex, audioTime: audioTime)
             return
         }
 
@@ -610,13 +720,14 @@ public final class ScriptTracker {
         case .backward: target = behind ?? ahead
         case .reject: target = nil
         }
-        if let target { setPosition(matchIndex: target) }
+        if let target { setPosition(matchIndex: target, audioTime: audioTime) }
     }
 
     /// Resets the cursor to the beginning of the script.
     public func reset() {
         currentMatchIndex = 0
         place(speakerAt: 0)
+        ignoreEarlierSpeech(audioTime: nil)
     }
 
     // MARK: - Reacquisition
@@ -739,7 +850,7 @@ public final class ScriptTracker {
     /// Moves the cursor to the ``SearchMatch/targetIndex`` of `match`.
     ///
     /// This method ignores the forward-only rule and can move the cursor
-    /// in either direction. Unlike ``setPosition(matchIndex:)``, it can
+    /// in either direction. Unlike ``setPosition(matchIndex:audioTime:)``, it can
     /// move the cursor one past the final word, as
     /// ``consume(transcript:)`` does when it matches the end of the script.
     ///
@@ -749,6 +860,10 @@ public final class ScriptTracker {
     public func accept(_ match: SearchMatch) {
         let count = script.normalisedWords.count
         currentMatchIndex = min(max(match.targetIndex, 0), count)
-        place(speakerAt: min(max(match.matchedRange.upperBound, 0), count))
+        // The speaker said the matched words, so the next word can continue
+        // from them.
+        let range = match.matchedRange.clamped(to: 0 ..< count)
+        place(speakerAt: range.upperBound, context: Array(script.normalisedWords[range]))
+        ignoreEarlierSpeech(audioTime: nil)
     }
 }

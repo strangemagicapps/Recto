@@ -114,7 +114,7 @@ struct SettledPlaceTests {
         let tracker = makeTracker()
         tracker.setPosition(matchIndex: 6)
         #expect(tracker.speakerMatchIndex == 6)
-        #expect(places(tracker, [.guess("hail to")]) == [8])
+        #expect(places(tracker, [.settled("hail to")]) == [8])
         tracker.reset()
         #expect(places(tracker, [.guess("that I")]) == [2])
     }
