@@ -16,20 +16,11 @@ nonisolated struct RecordedSession {
         )
     }
 
-    /// Replays the recording and returns the match index after each update.
+    /// Replays the recording and returns the speaker's place after each update.
     @MainActor
     func positions() -> [Int] {
         let tracker = ScriptTracker(script: script, allowSingleWordFallback: false)
-        var accumulator = TranscriptAccumulator()
-        return recording.entries.map { entry in
-            switch entry.update {
-            case .started, .cleared: accumulator = TranscriptAccumulator()
-            case .guess(let text, _): accumulator.append(text, isFinal: false)
-            case .settled(let text, _): accumulator.append(text, isFinal: true)
-            }
-            tracker.consume(transcript: accumulator.transcript.text)
-            return tracker.currentMatchIndex
-        }
+        return recording.entries.map { tracker.consume($0.update).speakerMatchIndex }
     }
 
     /// The positions at the updates that settled words.
