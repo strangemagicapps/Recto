@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.9](https://github.com/strangemagicapps/Recto/compare/0.1.8...0.1.9) (2026-12-28)
+
+
+### Features
+
+* record recogniser updates and replay them in tests ([#59](https://github.com/strangemagicapps/Recto/issues/59)) ([eb886d9](https://github.com/strangemagicapps/Recto/commit/eb886d9eba60d46a06d7104c49ef85e75b8e1630))
+* send guesses and settled words separately ([#58](https://github.com/strangemagicapps/Recto/issues/58)) ([a08dda0](https://github.com/strangemagicapps/Recto/commit/a08dda09803cd588556d16b079147bca34f9e1e3))
+
 ## [0.1.8](https://github.com/strangemagicapps/Recto/compare/0.1.7...0.1.8) (2026-12-22)
 
 
