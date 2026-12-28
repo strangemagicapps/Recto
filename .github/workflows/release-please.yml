@@ -1,3 +1,10 @@
+# Opens and updates a release pull request from the Conventional Commits on
+# main. When a person merges that pull request, this workflow makes the tag and
+# the GitHub release.
+#
+# It uses the release GitHub App of the organization, not GITHUB_TOKEN. A change
+# that GITHUB_TOKEN makes does not start other workflows, so the release would
+# not start the workflow that publishes the documentation.
 name: release-please
 
 on:
@@ -5,14 +12,20 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
       - uses: googleapis/release-please-action@v4
         with:
+          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
